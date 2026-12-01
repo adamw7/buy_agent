@@ -46,6 +46,10 @@ if TYPE_CHECKING:
 #: the session's summary can report it pass or fail (ADR-0072).
 SCORED = pytest.StashKey[CaseRun]()
 
+#: What the model answered, before Python checked a figure of it, so a night that
+#: reports no figures says whether the model gave none or grounding took them all.
+ANSWERED = pytest.StashKey["ProductList"]()
+
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """Give every live test the longer budget a real model needs."""
@@ -63,11 +67,23 @@ def pytest_terminal_summary(
         return
     terminalreporter.write_sep("=", "benchmark")
     terminalreporter.write_line(describe(run, HEADPHONES))
+    if (answered := config.stash.get(ANSWERED, None)) is not None:
+        terminalreporter.write_sep("-", "what the model answered, before grounding")
+        for line in answered_lines(answered):
+            terminalreporter.write_line(line)
     if page := os.getenv("GITHUB_STEP_SUMMARY"):
         with Path(page).open("a", encoding="utf-8") as summary:
             summary.write(summary_markdown(run, HEADPHONES))
     if kept := os.getenv(SCORECARD_ENV_VAR):
         write_standings(Path(kept), [run], [HEADPHONES])
+
+
+def answered_lines(extracted: ProductList) -> list[str]:
+    """One line per product the model named, every field as it said it, sentinels
+    (``-1``, ``0``, ``""``) included: the run's own report shows only what survived."""
+    if not extracted.products:
+        return ["  (no products)"]
+    return [f"  {item.model_dump_json()}" for item in extracted.products]
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,7 +160,9 @@ class Recording:
 
 
 @pytest.fixture(scope="session")
-def live_run(live_config: AgentConfig, fake_web: list[SearchResult]) -> LiveRun:
+def live_run(
+    live_config: AgentConfig, fake_web: list[SearchResult], request: pytest.FixtureRequest
+) -> LiveRun:
     """One real run of the whole pipeline, timed, shared by every test that reads it."""
     watched = Stopwatch(live_config.model_server.chat_model(live_config))
     agent = BuyAgent(live_config, llm=watched)
@@ -158,6 +176,7 @@ def live_run(live_config: AgentConfig, fake_web: list[SearchResult]) -> LiveRun:
 
     seen = recorded.seen
     assert seen, "the extraction chain was never invoked"
+    request.config.stash[ANSWERED] = seen[-1]
     assert fake_web, "the agent never fetched the pages it was given"
     return LiveRun(ranked=ranked, extracted=seen[-1], pages=tuple(fake_web), watched=watched)
 
