@@ -297,7 +297,10 @@ Only the two about quotes can pass with nothing to check: `qwen3:0.6b` quotes on
 product on a good night and none on a bad one, so nothing requires a quote, the
 scorecard's `quotes` floor is 0, and what it does quote is held to `faithful`'s.
 The session ends by printing the run's scorecard, query and per-question times,
-pass or fail, in `python -m benchmark`'s own words (ADR-0072).
+pass or fail, in `python -m benchmark`'s own words (ADR-0072), then each product
+the model extracted as it said it, sentinels and all, before grounding: a night
+reporting no figures thereby says whether the model gave none or grounding took
+them all.
 
 | Variable | Effect |
 | --- | --- |
