@@ -256,7 +256,8 @@ where HTTP, threads, env reads and files may go; ADR-0047), listed in
   (ADR-0004): extraction fields stay non-nullable, converted in `to_product()`.
   `ProductList` asks for one product at least via `json_schema_extra`, never a
   validator, so an empty answer still means nothing found; `EXTRACTION_PROMPT`
-  asks for figures, no qualifier (ADR-0089).
+  asks for figures, no qualifier (ADR-0089), and its last line, after the
+  results, asks for them again; new rules go in the system turn (ADR-0101).
 - **Never rank on an unverified number, link an unverified page, or quote what
   nobody said.** `verification.ground()` drops products no source names and
   blanks unbacked figures (ADR-0006). Only price is a bare number: a rating needs
@@ -619,7 +620,9 @@ Reasons are in `ui/README.md`. These must hold:
   how it scores joins `pipeline.MODULES`; a setting coming to change what a model
   answers joins `pipeline.settings` (ADR-0075). Score a prompt or
   extraction-schema change on every case before and after, quoting both: the
-  nightly gates only `headphones` (ADR-0089). The floors are a tripwire, raised
+  nightly gates only `headphones` (ADR-0089). One cold run on one CPU is one
+  draw: fan it out over jobs until each variant has met more than one CPU
+  (ADR-0101). The floors are a tripwire, raised
   only in their own commit, quoting runs. A contender is reached only through its
   provider row.
 - **Scripts:** `scripts/start.ps1` and `setup.ps1` match `ci.yml`'s installs,
