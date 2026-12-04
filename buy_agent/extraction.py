@@ -68,7 +68,14 @@ EXTRACTION_PROMPT = Prompt(
         "The example shows the format only. Every number and every quote you "
         "report must appear in the search results below."
     ),
-    human="Shopper's request: {request}\n\nSearch results:\n\n{results}",
+    # The last words before the answer ask for the figures (ADR-0101): without them a
+    # small model's greedy answer writes -1 for every one on most CPUs. Scored as
+    # worded; a rewording is a new prompt, scored on every case on more than one CPU.
+    human=(
+        "Shopper's request: {request}\n\nSearch results:\n\n{results}\n\n"
+        "Copy each product's price, rating and review count exactly as the results "
+        "print them; -1 only where the results print none."
+    ),
 )
 
 #: The words a roundup ranks with.

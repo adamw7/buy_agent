@@ -109,6 +109,7 @@ running on the shopper's own machine, and it cannot be trusted with judgement.
 | [0098](0098-name-the-lock-so-the-dependency-graph-can-read-it.md) | Name the lock so the dependency graph can read it | Accepted |
 | [0099](0099-hold-a-names-model-numbers-to-the-page.md) | Hold a name's model numbers to the page, beside the coverage bar | Superseded by [ADR-0100](0100-read-a-model-number-run-together-either-way.md) |
 | [0100](0100-read-a-model-number-run-together-either-way.md) | Read a model number run together either way, beside the coverage bar | Accepted |
+| [0101](0101-end-the-extraction-prompt-by-asking-for-the-figures.md) | End the extraction prompt by asking for the figures | Accepted |
 
 ADR-0002 onwards are retrospective: they record decisions that were already in
 the code when the log was started, so their dates are when they were written
