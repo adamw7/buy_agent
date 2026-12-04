@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   diag:
-    name: ${{ matrix.model }} ${{ matrix.variant }} on ${{ matrix.case }}
+    name: ${{ matrix.model }} ${{ matrix.variant }} on ${{ matrix.case }} (${{ matrix.draw }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -17,16 +17,14 @@ jobs:
       matrix:
         model: [qwen3:0.6b]
         variant: [current, reminder]
-        case: [headphones, laptops, espresso]
-        include:
-          - { model: qwen3:1.7b, variant: current, case: headphones }
-          - { model: qwen3:1.7b, variant: current, case: laptops }
-          - { model: qwen3:1.7b, variant: current, case: espresso }
+        case: [headphones]
+        draw: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         shell: bash
     env:
       PYTHONPATH: ${{ github.workspace }}
+      BATCHES: "512"
     steps:
       - uses: actions/checkout@v7
         with:

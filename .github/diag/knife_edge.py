@@ -44,7 +44,8 @@ providers.OllamaClient.chat = chat  # type: ignore[method-assign]
 case = CASES[case_name]
 contender = Contender.served("ollama", model)
 rows = []
-for size in (512, 256, 128, 64, 32):
+import os
+for size in [int(b) for b in os.environ.get("BATCHES", "512 256 128 64 32").split()]:
     batch["size"] = size
     run = run_case(contender, case)
     card = run.scorecard
