@@ -1,0 +1,43 @@
+name: Diagnose the figures knife-edge (temporary)
+
+on:
+  push:
+    branches: [claude/github-actions-workflow-jfqsol]
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    name: ${{ matrix.model }} ${{ matrix.variant }} on ${{ matrix.case }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [qwen3:0.6b]
+        variant: [current, reminder]
+        case: [headphones, laptops, espresso]
+        include:
+          - { model: qwen3:1.7b, variant: current, case: headphones }
+          - { model: qwen3:1.7b, variant: current, case: laptops }
+          - { model: qwen3:1.7b, variant: current, case: espresso }
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - run: pip install -r requirements-dev.txt
+      - run: lscpu | grep -E 'Model name|^CPU\(s\)'
+      - run: curl -fsSL https://ollama.com/install.sh | sh
+      - run: |
+          for _ in $(seq 1 30); do curl -fsS http://localhost:11434/api/version && exit 0; sleep 1; done; exit 1
+      - run: ollama pull ${{ matrix.model }}
+      - run: python .github/diag/knife_edge.py ${{ matrix.variant }} ${{ matrix.case }} ${{ matrix.model }}
