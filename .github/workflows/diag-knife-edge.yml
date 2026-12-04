@@ -38,6 +38,9 @@ jobs:
       - run: lscpu | grep -E 'Model name|^CPU\(s\)'
       - run: curl -fsSL https://ollama.com/install.sh | sh
       - run: |
+          if ! curl -fsS http://localhost:11434/api/version >/dev/null 2>&1; then
+            nohup ollama serve > ollama.log 2>&1 &
+          fi
           for _ in $(seq 1 30); do curl -fsS http://localhost:11434/api/version && exit 0; sleep 1; done; exit 1
       - run: ollama pull ${{ matrix.model }}
       - run: python .github/diag/knife_edge.py ${{ matrix.variant }} ${{ matrix.case }} ${{ matrix.model }}
