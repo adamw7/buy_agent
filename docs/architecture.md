@@ -263,7 +263,7 @@ graph LR
     agent ==>|"2. search -- once, or<br/>once per named source"| search
     agent -.->|"narrows the query,<br/>holds the results to it"| sources
     agent ==>|"3. enrich the results"| fetch
-    agent ==>|"5. clean, then ground<br/>against the same text"| verification
+    agent ==>|"5. clean, drop other years,<br/>then ground against<br/>the same text"| verification
     agent ==>|"7. hold to the<br/>shopper's bounds"| constraints
     agent ==>|"8. rank"| ranking
     agent ==>|"9. log the top N"| logsetup
@@ -293,11 +293,13 @@ verification see the same text, which is why `fetch.enrich()` puts it on
   ADR-0027, ADR-0057).
 - **Step 3** tallies how fetching failed ("7 refused (403), 2 timed out") at INFO,
   since a run that read nothing otherwise looks like a bad model.
-- **Step 5** holds quotes to a stricter bar than figures: most overlapping
-  five-word runs found on one page that mentions the product (ADR-0024, ADR-0025),
-  under its own name there, never a rating or count restated without a judgement
-  (ADR-0090). The quote keeps that page (ADR-0042), and each product is linked to
-  the first searched page mentioning it (ADR-0017).
+- **Step 5** drops, before grounding, a name giving only years the request does
+  not ("The Kuban 1943" for "... in 1944"), reading a figure as a year only where
+  it can be nothing else (ADR-0102). It holds quotes to a stricter bar than
+  figures: most overlapping five-word runs found on one page that mentions the
+  product (ADR-0024, ADR-0025), under its own name there, never a rating or count
+  restated without a judgement (ADR-0090). The quote keeps that page (ADR-0042),
+  and each product is linked to the first searched page mentioning it (ADR-0017).
 - **Step 7** passes unknown figures, and prices outside the run's one currency,
   which is never converted (ADR-0039, ADR-0043, ADR-0056).
 - **Step 8** keeps the shares a score was blended from, so an assumed 0.5 is told
@@ -402,9 +404,9 @@ graph TB
     style pipeline fill:none,stroke:#8c8c8c,stroke-width:1px,stroke-dasharray:6 4
 ```
 
-The five heuristics that take a whole candidate out (`clean_products`,
-`drop_ungrounded`, `merge_variants`, `deduplicate`'s nameless drop and
-`Constraints.apply`) also call `record` with a `models.Removal`, whose sentence
+The six heuristics that take a whole candidate out (`clean_products`,
+`drop_other_years`, `drop_ungrounded`, `merge_variants`, `deduplicate`'s nameless
+drop and `Constraints.apply`) also call `record` with a `models.Removal`, whose sentence
 nothing downstream rewords; it defaults to `models.nothing_recorded`. Steps that
 only blank something record nothing (ADR-0055).
 

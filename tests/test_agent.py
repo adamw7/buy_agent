@@ -260,6 +260,65 @@ def test_a_run_whose_candidates_all_failed_the_checks_counts_them(
     )
 
 
+#: A series page naming two books, one of each year.
+SERIES = [
+    SearchResult(
+        title="Campaign series",
+        url="https://books.example/campaign",
+        snippet="The Kuban 1943, $25. Normandy 1944, $19.70.",
+    )
+]
+
+
+def test_a_run_drops_what_names_another_year_than_the_request(agent_factory) -> None:
+    """ADR-0102: the model is asked for products matching the request, and listed a
+    1943 book a series page named for a request naming 1944. Python holds it to that."""
+    found = ProductList(
+        products=[
+            ExtractedProduct(name="The Kuban 1943", price=25.0, currency="USD"),
+            ExtractedProduct(name="Normandy 1944", price=19.70, currency="USD"),
+        ]
+    )
+    agent, _ = agent_factory(FakeLLM(products=found), SERIES)
+    removed: list = []
+
+    ranked = agent.run("campaign series book in 1944", record=removed.append)
+
+    assert [entry.product.name for entry in ranked] == ["Normandy 1944"]
+    assert [(removal.name, removal.step, removal.reason) for removal in removed] == [
+        ("The Kuban 1943", "year", "Names 1943; your request names 1944.")
+    ]
+
+
+def test_a_request_naming_no_year_drops_nothing_for_one(agent_factory) -> None:
+    found = ProductList(
+        products=[
+            ExtractedProduct(name="The Kuban 1943", price=25.0, currency="USD"),
+            ExtractedProduct(name="Normandy 1944", price=19.70, currency="USD"),
+        ]
+    )
+    agent, _ = agent_factory(FakeLLM(products=found), SERIES)
+
+    ranked = agent.run("campaign series book")
+
+    assert sorted(entry.product.name for entry in ranked) == ["Normandy 1944", "The Kuban 1943"]
+
+
+def test_a_run_whose_candidates_were_all_of_another_year_says_so(agent_factory) -> None:
+    """The sentence names the year check among the checks, or it would blame the pages
+    for a product they named."""
+    found = ProductList(
+        products=[ExtractedProduct(name="The Kuban 1943", price=25.0, currency="USD")]
+    )
+    agent, _ = agent_factory(FakeLLM(products=found), SERIES)
+
+    assert agent.run("campaign series book in 1944") == []
+    assert agent.nothing == (
+        "The model named 1 candidate, and none passed the checks that a product is "
+        "of a year the request names, real and named on the pages searched."
+    )
+
+
 #: Both priced on the pages ``search_results`` stands in for.
 PRICED = ProductList(
     products=[

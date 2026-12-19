@@ -16,6 +16,7 @@ from buy_agent.extraction import (
     QUERY_PROMPT,
     clean_products,
     deduplicate,
+    drop_other_years,
     format_results,
 )
 from buy_agent.fetch import enrich
@@ -212,7 +213,7 @@ class BuyAgent:
         checked: list[Removal] = []
         products = self._extract_products(request, results, watch, _noting(checked, record))
         if not products:
-            self.nothing = self._nothing_extracted(len(checked))
+            self.nothing = self._nothing_extracted(checked)
             logger.warning("%s", self.nothing)
             return []
 
@@ -239,14 +240,19 @@ class BuyAgent:
         log_top_products(ranked, self.config.top_n, weights=self.config.weights, sort_by=sort_by)
         return ranked
 
-    def _nothing_extracted(self, checked: int) -> str:
+    def _nothing_extracted(self, checked: Sequence[Removal]) -> str:
         """Why extraction left nothing: the model named none, or none it named passed the
-        checks (ADR-0006), each of which ``record`` was told."""
+        checks (ADR-0006, ADR-0102), each of which ``record`` was told."""
         if checked:
+            count = len(checked)
+            checks = (
+                "of a year the request names, real and named on the pages searched"
+                if any(removal.step == "year" for removal in checked)
+                else "real and named on the pages searched"
+            )
             return (
-                f"The model named {checked} candidate{'' if checked == 1 else 's'}, and "
-                "none passed the checks that a product is real and named on the pages "
-                "searched."
+                f"The model named {count} candidate{'' if count == 1 else 's'}, and "
+                f"none passed the checks that a product is {checks}."
             )
         if not self.config.fetch_pages:
             return (
@@ -398,7 +404,10 @@ class BuyAgent:
 
         products = [item.to_product() for item in extracted.products]
         logger.info("Extracted %d candidate(s) in %s", len(products), watch.label("extract"))
-        grounded = ground(clean_products(products, record=record), results, record=record)
+        named = clean_products(products, record=record)
+        # The request's years, which the prompt asks the model to keep to (ADR-0102).
+        named = drop_other_years(named, request, record=record)
+        grounded = ground(named, results, record=record)
         return deduplicate(grounded, self.config.num_products, record=record)
 
     def _invoke(self, chain: Chain[Any], payload: dict[str, Any]) -> Any:

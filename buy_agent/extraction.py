@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from buy_agent.chat import Prompt
 from buy_agent.models import (
@@ -13,9 +13,11 @@ from buy_agent.models import (
     QUALIFIERS,
     Offer,
     Removal,
+    and_list,
     distinct_quotes,
     nothing_recorded,
 )
+from buy_agent.money import SCANNED_CODES, SIGNS, WORDS
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -126,6 +128,66 @@ GENERIC_WORDS = frozenset(
 #: Shared, so merging and grounding agree.
 NAME_TOKENS = re.compile(r"[a-z0-9]+")
 
+#: A year, alone or as a span ("1944", "1943-45", "1939 to 1945"), standing on its own
+#: rather than inside a model number ("2000D", "WH-1000XM5"), a path, or a grouped or
+#: decimal figure ("1,944"). Only 1800 to 2049, where products name years: outside them
+#: a four-digit figure is likelier a model number ("GTX 1660", "RTX 2080") (ADR-0102).
+_YEAR = re.compile(
+    r"""
+    (?<![\w.,/#+]) (?<!\w-)
+    (?P<first>18\d\d|19\d\d|20[0-4]\d)
+    (?: \s* (?:[-–—/]|\bto\b|\band\b) \s* (?P<last>\d{4}|\d{2}) )?
+    (?!\w|[.,]\d)
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+
+_MONEY_WORDS = "|".join(WORDS)
+#: Read as written, as everywhere: "try 2024" is no Turkish lira.
+_MONEY_CODES = "|".join(SCANNED_CODES)
+
+#: Just before a figure, what makes it money, a measure or a label and never a year: a
+#: currency, a comparison ("under 2000", "for about 1900"), the other end of a range of
+#: something else ("between 1500 and 2000"), a dimension ("2560 x 1600"), or a model's
+#: label ("Series 1900"). In doubt, a figure is no year, and drops nothing.
+_NOT_A_YEAR_BEFORE = re.compile(
+    rf"""
+    (?: [{re.escape(SIGNS)}<>≤≥~]
+      | (?-i:\b(?:{_MONEY_CODES}))
+      | \b(?:{_MONEY_WORDS}
+          |under|below|over|above|than|max|maximum|most|least|around|about|approx
+          |approximately|roughly|budget|between|within|for|do|od|poniżej|powyżej|około|ok
+          |series|model|no|nr|type|mk|mark|gen|version|ver|part|sku|ref)
+      | \d \s* (?:[-–—/x×*]|to|and|or)
+    ) \.? \s* $
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+
+#: Just after a figure, what makes it money or a measure and never a year: "2000 zł",
+#: "1500 USD", "1920 x 1080", "1800 rpm", "2000 or less".
+_NOT_A_YEAR_AFTER = re.compile(
+    rf"""
+    \s* (?: [{re.escape(SIGNS)}%°]
+      | (?-i:(?:{_MONEY_CODES})\b)
+      | [x×*] \s* \d
+      | (?:{_MONEY_WORDS}
+          |w|kw|kwh|wh|mah|rpm|dpi|ppi|hz|khz|mhz|ghz|mm|cm|km|inch|inches|ft|gb|tb|mb
+          |kb|mbps|gbps|kg|lb|lbs|pounds|oz|ml|cc|nits?|lm|lumens?|mph|psi|btu|va
+          |watts?|pcs|pieces|mg|kcal|calories|px|cores?|threads?|max|budget
+          |or\s+(?:less|under|below|cheaper|so))\b
+    )
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+
+#: How far back the words before a figure are read: past "approximately", and spaces.
+_CONTEXT = 40
+
+#: The widest span read as years ("1939-45", "1947-1991"); a wider one is a range of
+#: something else ("1800-2000" of a budget), and no year.
+_WIDEST_SPAN = 50
+
 
 def format_results(results: Sequence[SearchResult]) -> str:
     return "\n\n".join(
@@ -172,6 +234,74 @@ def clean_products(
         # Count at INFO, names at DEBUG.
         logger.info("Discarded %d result(s) that were pages, not products", len(discarded))
         logger.debug("Discarded as pages, not products: %s", ", ".join(repr(n) for n in discarded))
+    return kept
+
+
+class _Years(NamedTuple):
+    """Years as a name or a request writes them, and the first and last they cover."""
+
+    written: str
+    first: int
+    last: int
+
+    def meet(self, other: _Years) -> bool:
+        return self.first <= other.last and other.first <= self.last
+
+
+def _years_in(text: str) -> list[_Years]:
+    """The years ``text`` names, leaving out every figure that may be something else."""
+    named: list[_Years] = []
+    for match in _YEAR.finditer(text):
+        start, end = match.span()
+        if _NOT_A_YEAR_BEFORE.search(text, max(0, start - _CONTEXT), start):
+            continue
+        if _NOT_A_YEAR_AFTER.match(text, end):
+            continue
+        first = int(match["first"])
+        last = _last_year(first, match["last"])
+        if last is not None:
+            named.append(_Years(match.group(0), first, last))
+    return named
+
+
+def _last_year(first: int, written: str | None) -> int | None:
+    """A span's last year: "45" after 1943 is 1945, "02" after 1998 is 2002; ``None``
+    where it runs backwards or wider than years do."""
+    if written is None:
+        return first
+    last = int(written)
+    if len(written) == 2:
+        last += first // 100 * 100
+        if last < first:
+            last += 100
+    return last if first <= last <= first + _WIDEST_SPAN else None
+
+
+def drop_other_years(
+    products: Sequence[Product], request: str, *, record: Recorder = nothing_recorded
+) -> list[Product]:
+    """Drop what names only years the request does not, where it names one: "The Kuban
+    1943" asked for "a Campaign book on 1944" (ADR-0102). A name naming no year stays,
+    and everything does when the request names none."""
+    asked = _years_in(request)
+    if not asked:
+        return list(products)
+    wanted = " or ".join(years.written for years in asked)
+    kept: list[Product] = []
+    dropped: list[str] = []
+    for product in products:
+        named = _years_in(product.name)
+        if not named or any(years.meet(other) for years in named for other in asked):
+            kept.append(product)
+            continue
+        dropped.append(product.name)
+        theirs = and_list([years.written for years in named])
+        reason = f"Names {theirs}; your request names {wanted}."
+        record(Removal(name=product.name, step="year", reason=reason))
+    if dropped:
+        # Count at INFO, names at DEBUG.
+        logger.info("Dropped %d product(s) naming a year other than %s", len(dropped), wanted)
+        logger.debug("Naming another year: %s", ", ".join(repr(name) for name in dropped))
     return kept
 
 
