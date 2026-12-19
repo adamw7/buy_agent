@@ -128,7 +128,7 @@ GENERIC_WORDS = frozenset(
 #: Shared, so merging and grounding agree.
 NAME_TOKENS = re.compile(r"[a-z0-9]+")
 
-#: A year, alone or as a span ("1944", "1943-45", "1939 to 1945"), standing on its own
+#: A year, alone or as a span ("1944", "1943-45", "1944 or 1945"), standing on its own
 #: rather than inside a model number ("2000D", "WH-1000XM5"), a path, or a grouped or
 #: decimal figure ("1,944"). Only 1800 to 2049, where products name years: outside them
 #: a four-digit figure is likelier a model number ("GTX 1660", "RTX 2080") (ADR-0102).
@@ -136,7 +136,7 @@ _YEAR = re.compile(
     r"""
     (?<![\w.,/#+]) (?<!\w-)
     (?P<first>18\d\d|19\d\d|20[0-4]\d)
-    (?: \s* (?:[-–—/]|\bto\b|\band\b) \s* (?P<last>\d{4}|\d{2}) )?
+    (?: \s* (?:[-–—/]|\bto\b|\band\b|\bor\b) \s* (?P<last>\d{4}|\d{2}) )?
     (?!\w|[.,]\d)
     """,
     re.IGNORECASE | re.VERBOSE,
@@ -147,15 +147,17 @@ _MONEY_WORDS = "|".join(WORDS)
 _MONEY_CODES = "|".join(SCANNED_CODES)
 
 #: Just before a figure, what makes it money, a measure or a label and never a year: a
-#: currency, a comparison ("under 2000", "for about 1900"), the other end of a range of
-#: something else ("between 1500 and 2000"), a dimension ("2560 x 1600"), or a model's
-#: label ("Series 1900"). In doubt, a figure is no year, and drops nothing.
+#: currency, a comparison ("under 2000", "up to 2000", "for about 1900": every word
+#: ``bounds`` reads a budget or a count after), the other end of a range of something
+#: else ("between 1500 and 2000"), a dimension ("2560 x 1600"), or a model's label
+#: ("Series 1900"). In doubt, a figure is no year, and drops nothing.
 _NOT_A_YEAR_BEFORE = re.compile(
     rf"""
     (?: [{re.escape(SIGNS)}<>≤≥~]
       | (?-i:\b(?:{_MONEY_CODES}))
       | \b(?:{_MONEY_WORDS}
           |under|below|over|above|than|max|maximum|most|least|around|about|approx
+          |up\s+to|(?:max|min)(?:imum)?\s+of
           |approximately|roughly|budget|between|within|for|do|od|poniżej|powyżej|około|ok
           |series|model|no|nr|type|mk|mark|gen|version|ver|part|sku|ref)
       | \d \s* (?:[-–—/x×*]|to|and|or)
@@ -164,17 +166,18 @@ _NOT_A_YEAR_BEFORE = re.compile(
     re.IGNORECASE | re.VERBOSE,
 )
 
-#: Just after a figure, what makes it money or a measure and never a year: "2000 zł",
-#: "1500 USD", "1920 x 1080", "1800 rpm", "2000 or less".
+#: Just after a figure, what makes it money, a measure or a count and never a year:
+#: "2000 zł", "1500 USD", "1920 x 1080", "1800 rpm", "2000 or less", "2000+ reviews".
 _NOT_A_YEAR_AFTER = re.compile(
     rf"""
-    \s* (?: [{re.escape(SIGNS)}%°]
+    \s* (?: [{re.escape(SIGNS)}%°+]
       | (?-i:(?:{_MONEY_CODES})\b)
       | [x×*] \s* \d
       | (?:{_MONEY_WORDS}
           |w|kw|kwh|wh|mah|rpm|dpi|ppi|hz|khz|mhz|ghz|mm|cm|km|inch|inches|ft|gb|tb|mb
           |kb|mbps|gbps|kg|lb|lbs|pounds|oz|ml|cc|nits?|lm|lumens?|mph|psi|btu|va
           |watts?|pcs|pieces|mg|kcal|calories|px|cores?|threads?|max|budget
+          |reviews?|reviewers?|ratings?|votes?|stars?
           |or\s+(?:less|under|below|cheaper|so))\b
     )
     """,

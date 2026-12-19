@@ -7,6 +7,7 @@ from itertools import permutations
 
 import pytest
 
+from buy_agent.bounds import notice
 from buy_agent.extraction import (
     _MAX_NAME_LENGTH,
     clean_name,
@@ -463,6 +464,7 @@ _READ_AS_YEARS = {
     "Ardennes 1944–45": [("1944–45", 1944, 1945)],
     "Berlin 1939 to 1945": [("1939 to 1945", 1939, 1945)],
     "Normandy 1944 and 1945": [("1944 and 1945", 1944, 1945)],
+    "Campaign book on 1944 or 1945": [("1944 or 1945", 1944, 1945)],
     "Season 2023/24": [("2023/24", 2023, 2024)],
     "Phones 1998-02": [("1998-02", 1998, 2002)],
     "The Cold War 1947-1991": [("1947-1991", 1947, 1991)],
@@ -484,6 +486,12 @@ _NO_YEAR_IN = (
     "laptop do 2000",
     "laptop 2000 or less",
     "laptop 2000 max",
+    "laptop up to 2000",
+    "laptop max of 2000",
+    "laptop maximum of 2000",
+    "headphones with 2000 reviews",
+    "headphones 2000+ reviews",
+    "headphones 1999 ratings",
     "under $1,500",
     "under €1900",
     "between 1500 and 2000",
@@ -525,6 +533,49 @@ def test_a_year_is_read_as_written_alone_or_as_a_span(text) -> None:
 def test_a_figure_that_may_be_something_else_is_no_year(text) -> None:
     """In doubt, no year: a request read for none drops nothing for one (ADR-0102)."""
     assert _years_in(text) == []
+
+
+#: Requests whose figure the doors read as a bound (ADR-0094), each phrase in its own
+#: request, so the year reader has only that figure to read.
+_BOUND_PHRASES = tuple(
+    f"laptop {phrase}"
+    for phrase in (
+        *(
+            f"{lead} {figure}"
+            for lead in (
+                "under", "below", "less than", "cheaper than", "no more than", "up to",
+                "at most", "max", "maximum", "max of", "maximum of",
+            )
+            for figure in ("2000", "$2000", "2000 USD")
+        ),
+        "2000 or less",
+        "2000 or under",
+        "2000 or cheaper",
+        *(
+            f"{lead} 2000 {counted}"
+            for lead in ("at least", "minimum of", "min of", "over", "more than", "with")
+            for counted in ("reviews", "ratings")
+        ),
+        "2000+ reviews",
+        "2000+ ratings",
+    )
+)
+
+
+@pytest.mark.parametrize("request_text", _BOUND_PHRASES)
+def test_a_figure_the_doors_read_as_a_bound_is_no_year(request_text) -> None:
+    """One figure is never both: "laptop up to 2000" filled the price box with 2000 and
+    dropped "MacBook Air (2024)" for naming another year (ADR-0094, ADR-0102)."""
+    assert notice(request_text), "no longer a bound, so this case checks nothing"
+    assert _years_in(request_text) == []
+
+
+def test_either_of_two_years_asked_for_keeps_its_products() -> None:
+    """"1944 or 1945" asks for both: the second was read as the end of a range of
+    something else, and every 1945 book dropped."""
+    products = [Product(name="Berlin 1945"), Product(name="Normandy 1944")]
+
+    assert drop_other_years(products, "campaign book on 1944 or 1945") == products
 
 
 def test_a_name_naming_another_year_is_dropped_and_says_so() -> None:
