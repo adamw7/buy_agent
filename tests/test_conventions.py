@@ -52,6 +52,7 @@ import buy_agent.fetch as fetch_module
 import buy_agent.mandates as mandates_module
 import buy_agent.money as money
 import buy_agent.providers as providers_module
+import buy_agent.screenshots as screenshots_module
 from buy_agent.payment import PaymentError
 from buy_agent.providers import PROVIDERS, InstalledModel, provider_options
 from buy_agent.rails import RAILS, rail_options
@@ -2011,6 +2012,18 @@ def test_the_browser_job_refuses_to_pass_by_skipping() -> None:
     """A browser test with no Chromium skips, which is right on a developer's machine
     and worthless in CI: a failed install would be a green job that opened nothing."""
     assert re.search(rf'^\s+{browser.REQUIRE_ENV_VAR}: "1"$', browser_job(), re.M)
+
+
+def test_the_browser_job_installs_the_browser_a_person_is_told_to() -> None:
+    """The commands `screenshots.INSTALL` names, word for word: ``--with-deps`` cost the
+    job 22 seconds of fonts on Linux and 140 of Media Foundation on Windows, none of which
+    the headless shell needs, and a runner missing a library it does need fails the job
+    rather than skipping it (ADR-0105)."""
+    ran = commands_run_by(browser_job())
+
+    for command in screenshots_module.INSTALL.split(" && "):
+        assert command in ran, f"the browser job never runs: {command}"
+    assert not [command for command in ran if "--with-deps" in command]
 
 
 def test_the_browser_job_opens_the_build_the_ui_job_tested() -> None:

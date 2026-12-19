@@ -95,7 +95,7 @@ running on the shopper's own machine, and it cannot be trusted with judgement.
 | [0084](0084-say-which-model-a-run-asked-and-where-its-time-went.md) | Say which model a run asked and where its time went | Accepted |
 | [0085](0085-split-the-front-ends-mutation-run-by-file.md) | Split the front end's mutation run by file, a runner to each shard | Accepted |
 | [0086](0086-merge-a-pull-request-once-its-head-is-green.md) | Merge a pull request once its head is green | Accepted |
-| [0087](0087-open-the-build-in-a-browser-before-a-merge.md) | Open the build in a browser before a merge | Accepted |
+| [0087](0087-open-the-build-in-a-browser-before-a-merge.md) | Open the build in a browser before a merge | Superseded by [ADR-0105](0105-install-only-the-headless-shell-for-the-browser-job.md) |
 | [0088](0088-speak-ollamas-api-over-httpx.md) | Speak Ollama's API over httpx, and drop its client | Accepted |
 | [0089](0089-ask-for-one-product-at-least-and-leave-stock-to-the-schema.md) | Ask for one product at least, and leave stock to the schema | Accepted |
 | [0090](0090-keep-a-quote-only-where-a-page-judges-the-product-it-is-filed-under.md) | Keep a quote only where a page judges the product it is filed under | Accepted |
@@ -113,6 +113,7 @@ running on the shopper's own machine, and it cannot be trusted with judgement.
 | [0102](0102-drop-a-product-whose-name-gives-only-other-years.md) | Drop a product whose name gives only years the request does not | Accepted |
 | [0103](0103-name-each-action-by-its-major-tag.md) | Name each action by its major tag, and each image by its digest | Accepted |
 | [0104](0104-photograph-only-the-public-web.md) | Photograph only the public web, as fetching reads it | Accepted |
+| [0105](0105-install-only-the-headless-shell-for-the-browser-job.md) | Install only the headless shell for the browser job | Accepted |
 
 ADR-0002 onwards are retrospective: they record decisions that were already in
 the code when the log was started, so their dates are when they were written
