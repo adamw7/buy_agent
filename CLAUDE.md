@@ -240,7 +240,10 @@ where HTTP, threads, env reads and files may go; ADR-0047), listed in
   turns a name into behaviour. A row is handed *itself*, so `search.py` imports
   nothing from `config`. The retry is shared (ADR-0053); each row decides what
   "nothing matched" means. A missing key is the row's `SearchError`;
-  `Backend.configured` marks the picker.
+  `Backend.configured` marks the picker. Every row's hits go through
+  `_results`, which keeps an address only where it is a whole `http(s)` one
+  (`_address`): a relative link (Brave's `/go/v1/...` through `ddgs`) becomes `""`,
+  a hit with nothing to fetch or link, read from its snippet.
 - **Never pay on an unverified or unplaceable number.** `payment._check` refuses
   a price grounding blanked, an unprinted currency, a scale not
   `money.placeable`, a price outside the run's currency (ADR-0043), no source

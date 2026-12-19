@@ -736,6 +736,10 @@ five-minute cap (ADR-0026). `tests/test_architecture.py` holds the import graph
 - Pages that refuse or need JavaScript fall back to their snippet, and the run
   says how fetching went: "Got usable page text from 0 of 10 result(s): 7 refused
   (403), 2 timed out".
+- **Some hits come without an address.** `ddgs` reads Brave's results as Brave's
+  own redirects (`/go/v1/...`), which lead nowhere off its page: such a hit is read
+  from its title and snippet alone, linked nowhere, and counted in the log ("3 of
+  them came with no address to read").
 - DuckDuckGo rate-limits heavy use; `--backend searxng` (`$SEARXNG_HOST`) or
   `brave` (`$BRAVE_API_KEY`) are the way out
   ([ADR-0057](docs/adr/0057-a-search-backend-is-a-row-in-a-table.md)), though only

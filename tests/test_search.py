@@ -45,11 +45,91 @@ def test_missing_fields_become_empty_strings(monkeypatch) -> None:
 
 
 def test_prompt_block_shows_title_url_and_snippet(monkeypatch) -> None:
-    stub_ddgs(monkeypatch, results=[{"title": "T", "href": "U", "body": "S"}])
+    stub_ddgs(monkeypatch, results=[{"title": "T", "href": "https://shop.example/u", "body": "S"}])
 
     block = search_web("x")[0].as_prompt_block()
 
-    assert block == "TITLE: T\nURL: U\nSNIPPET: S"
+    assert block == "TITLE: T\nURL: https://shop.example/u\nSNIPPET: S"
+
+
+#: Links that lead nowhere off the page they were written on, or nowhere at all.
+_NO_ADDRESS = (
+    # Brave's own redirect, as ``ddgs`` 9.16 reads Brave's results.
+    "/go/v1/AVhp-86AC9XLayZYNAFCOY0f",
+    "go/v1/AVhp",
+    "//shop.example/u",
+    "javascript:alert(1)",
+    "ftp://shop.example/u",
+    "http://",
+    "http://[::1",
+)
+
+
+@pytest.mark.parametrize("written", _NO_ADDRESS)
+def test_a_link_that_is_no_web_address_is_no_link(monkeypatch, written) -> None:
+    """Fetched, it was refused as "inside a private network"; linked, it was a broken
+    link on the card. The hit keeps what it does say."""
+    stub_ddgs(monkeypatch, results=[{"title": "T", "href": written, "body": "S"}])
+
+    [result] = search_web("x")
+
+    assert (result.title, result.url, result.snippet) == ("T", "", "S")
+
+
+@pytest.mark.parametrize(
+    "written", ["https://www.rtings.com/headphones?by=price", "http://shop.example"]
+)
+def test_a_web_address_is_kept_as_written(monkeypatch, written) -> None:
+    stub_ddgs(monkeypatch, results=[{"href": written}])
+
+    assert search_web("x")[0].url == written
+
+
+def test_a_link_from_any_backend_is_held_to_the_same_rule(monkeypatch) -> None:
+    stub_http(
+        monkeypatch,
+        payload={
+            "results": [
+                {"title": "Sony XM5", "url": "/go/v1/xm5", "content": "$328"},
+                {"title": "Bose", "url": "https://shop.example/b", "content": "$279"},
+            ]
+        },
+    )
+
+    results = search_web("headphones", backend=SEARXNG)
+
+    assert [result.url for result in results] == ["", "https://shop.example/b"]
+
+
+def test_hits_with_no_address_are_counted_and_named_at_debug(monkeypatch, caplog) -> None:
+    """A run that reads no page otherwise says so only in the fetch count."""
+    stub_ddgs(
+        monkeypatch,
+        results=[
+            {"href": "/go/v1/one"},
+            {"href": "/go/v1/two"},
+            {"href": "https://shop.example/u"},
+            {},
+        ],
+    )
+
+    with caplog.at_level(logging.DEBUG, logger="buy_agent.search"):
+        search_web("x")
+
+    said = [(record.levelno, record.getMessage()) for record in caplog.records]
+    assert (logging.INFO, "3 of them came with no address to read, so only their snippets are") in said
+    assert (logging.DEBUG, "No address to read in '/go/v1/one'") in said
+    assert (logging.DEBUG, "No address to read in '/go/v1/two'") in said
+    assert not any("No address to read in ''" in message for _, message in said)
+
+
+def test_every_hit_with_an_address_says_nothing_of_addresses(monkeypatch, caplog) -> None:
+    stub_ddgs(monkeypatch, results=[{"href": "https://shop.example/u"}])
+
+    with caplog.at_level(logging.DEBUG, logger="buy_agent.search"):
+        search_web("x")
+
+    assert "no address" not in caplog.text.lower()
 
 
 def test_the_prompt_block_includes_the_fetched_page_text() -> None:
