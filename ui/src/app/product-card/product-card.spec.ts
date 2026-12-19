@@ -226,6 +226,26 @@ describe('ProductCard', () => {
     expect((await render(SONY)).textContent).toContain('example.com');
   });
 
+  it('names a shop printed as its own address once, not twice side by side', async () => {
+    const pills = (card: HTMLElement) =>
+      [...card.querySelectorAll('.figures .pill')].map((pill) => pill.textContent!.trim());
+
+    const same = await render({
+      ...SONY,
+      seller: 'WWW.Example.com',
+      url: 'https://www.example.com/x',
+    });
+    expect(pills(same).filter((text) => /example\.com/i.test(text))).toEqual(['WWW.Example.com']);
+
+    // Only the same site: a seller on another page's site leaves both said.
+    const other = await render({
+      ...SONY,
+      seller: 'shop.example',
+      url: 'https://www.example.com/x',
+    });
+    expect(pills(other)).toEqual(expect.arrayContaining(['shop.example', 'example.com']));
+  });
+
   it('survives an unparseable link rather than showing a broken host', async () => {
     /* The url is a search result's own, so nothing guarantees it parses. */
     const card = await render({ ...SONY, url: 'wherever you buy headphones' });

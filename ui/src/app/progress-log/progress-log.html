@@ -1,4 +1,4 @@
-<section class="card log" [class.running]="running()">
+<section class="card log" [class.running]="running()" [class.folded]="!open()">
   <header>
     <h2 class="caps">Progress</h2>
     <div class="state">
@@ -10,6 +10,18 @@
         <span class="pill">{{ summary() }}</span>
       }
 
+      @if (found()) {
+        <button
+          type="button"
+          class="secondary small toggle"
+          aria-controls="progress-lines"
+          [attr.aria-expanded]="open()"
+          (click)="toggle()"
+        >
+          {{ open() ? 'Hide log' : 'Show log' }}
+        </button>
+      }
+
       @if (keepable()) {
         <button type="button" class="secondary small save" (click)="download()">
           Download log
@@ -18,7 +30,16 @@
     </div>
   </header>
 
-  <div class="scroller" #scroller role="log" aria-live="polite" (scroll)="follow($event)">
+  <!-- Hidden, not removed: the reader's place in it survives a fold. -->
+  <div
+    id="progress-lines"
+    class="scroller"
+    #scroller
+    role="log"
+    aria-live="polite"
+    [hidden]="!open()"
+    (scroll)="follow($event)"
+  >
     @for (line of lines(); track $index) {
       <p class="line" [class.warn]="line.level === 'WARNING'" [class.bad]="line.level === 'ERROR'">
         <span class="at">{{ line.time }}</span>

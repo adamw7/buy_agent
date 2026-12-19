@@ -550,6 +550,8 @@ describe('App', () => {
 
     expect(page.querySelector('.results h2')!.textContent).toContain('Top 2 of 3');
     expect(page.querySelectorAll('app-product-card')).toHaveLength(3);
+    // The log folds to its header, so the results sit under the form.
+    expect(page.querySelector<HTMLElement>('app-progress-log [role="log"]')!.hidden).toBe(true);
     expect(page.querySelector('.also summary')!.textContent).toContain('1 more');
     // In a column of their own, which is what spaces them: a `details` gap does not.
     expect(page.querySelectorAll('.also > .stack > app-product-card')).toHaveLength(1);
@@ -570,6 +572,7 @@ describe('App', () => {
 
     expect(page.querySelector('.banner')!.textContent).toContain('ollama serve');
     expect(page.querySelector('.results')).toBeNull();
+    expect(page.querySelector<HTMLElement>('app-progress-log [role="log"]')!.hidden).toBe(false);
     // The log is what a bug report needs, and the panel is thrown away by the
     // next search, so a failed run offers to save it.
     expect(page.querySelector('app-progress-log .save')).not.toBeNull();

@@ -17,6 +17,11 @@ h2 {
   font-size: 14px;
 }
 
+/* Folded, the header is the whole card, and its rule would sit on the card's own edge. */
+.folded header {
+  border-bottom: 0;
+}
+
 .state {
   display: flex;
   align-items: center;

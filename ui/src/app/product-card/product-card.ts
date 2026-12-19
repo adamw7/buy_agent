@@ -181,4 +181,15 @@ export class ProductCard {
       return null;
     }
   });
+
+  /** The linked page's site, unless the seller chip already says it: a shop printed as
+   *  its own address was two identical chips side by side. */
+  protected readonly site = computed(() => {
+    const host = this.host();
+    const seller = this.product()
+      .seller?.trim()
+      .toLowerCase()
+      .replace(/^www\./, '');
+    return host && host.toLowerCase() !== seller ? host : null;
+  });
 }

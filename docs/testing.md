@@ -23,7 +23,7 @@ python -m pytest browser      # the build in Chromium; see below
 
 ## The unit suites
 
-2476 Python tests and 369 UI tests. Neither touches the network or a model
+2476 Python tests and 379 UI tests. Neither touches the network or a model
 server:
 
 - the model is faked through `BuyAgent(llm=...)`, a class with one `answer`
@@ -333,7 +333,7 @@ agent stood in for, and opens it in Playwright's headless Chromium (the library
 both installed by `scripts/setup.ps1`). A test fails on any error the page
 reports, the one place a refused inline script, handler or stylesheet shows. One
 checks that `styles.css`'s tokens apply, one runs a search through the event
-stream and holds the cards to the run's order, and one fails a search and reads
+stream, holds the cards to the run's order and opens the log it folded, and one fails a search and reads
 the `failure` event's words on the page. Each was checked against the breakage it
 is for (`inlineCritical` on, `.js` or `.css` served as `text/plain`, the failure
 sent as `error`), all of which every unit test passed.
