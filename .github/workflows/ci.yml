@@ -157,9 +157,11 @@ jobs:
       - name: Install Playwright
         run: pip install -r requirements-screenshots.txt
 
-      # The headless shell screenshots.INSTALL names, with the libraries Linux lacks.
+      # The headless shell screenshots.INSTALL names, and nothing else: both runners
+      # already carry the libraries it links against, and --with-deps added fonts on
+      # Linux and Media Foundation on Windows, 22 seconds and 140 (ADR-0105).
       - name: Install Chromium
-        run: python -m playwright install --only-shell --with-deps chromium
+        run: python -m playwright install --only-shell chromium
 
       # Outside testpaths, like integration/; a missing browser fails rather than skips.
       - name: Run the gate

@@ -1,6 +1,6 @@
 # ADR-0087: Open the build in a browser before a merge
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0105](0105-install-only-the-headless-shell-for-the-browser-job.md)
 - **Date:** 2026-10-14
 
 ## Context

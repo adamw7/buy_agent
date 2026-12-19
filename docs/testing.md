@@ -175,7 +175,8 @@ Coverage cannot see rules that hold *between* files, so
 - every module of the package is named in a box of `docs/architecture.md`'s
   diagrams, and every component a box names is a file or folder that is there;
 - `ci.yml`'s browser job runs the browser tests a bare run leaves out, refuses to
-  pass by skipping them, and opens the build the `ui` job tested (ADR-0087);
+  pass by skipping them, opens the build the `ui` job tested (ADR-0087), and
+  installs the browser as `screenshots.INSTALL` says, no `--with-deps` (ADR-0105);
 - the tsconfig strictness stays on, every `computed` a template iterates declares
   its type (Stryker's instrumentation widens an inferred one, ADR-0061), and every
   CSS token read is declared, with a dark value and no fallback;

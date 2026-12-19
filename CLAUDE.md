@@ -66,7 +66,8 @@ workspace.
 
 **CI.** Each `ci.yml` job (`python`, `ui`, then `browser`, ADR-0087) installs and
 runs `scripts/preflight.ps1 -Only <job>`, so checks are written once, in the
-script (ADR-0091). Linux runs on pushes and PRs; Windows joins on the Saturday
+script (ADR-0091); `browser` installs the headless shell as `screenshots.INSTALL`
+says, without `--with-deps` (ADR-0105). Linux runs on pushes and PRs; Windows joins on the Saturday
 schedule and `workflow_dispatch` (ADR-0037), which a branch touching paths,
 encodings, sockets or `start.ps1` should get. Workflows read `.python-version` and
 `.nvmrc`; only the `Dockerfile`'s base images repeat them. Of the scheduled
@@ -157,8 +158,8 @@ Keep `docs/architecture.md` (C4) in step when a responsibility or boundary moves
 `docs/adr/0000-template.md` plus its row in `docs/adr/README.md`. Contradict an
 accepted record by superseding it with a new one; never reuse a number or rewrite
 an accepted record. Every record is Accepted but ADR-0007, ADR-0020, ADR-0038,
-ADR-0059, ADR-0065, ADR-0067 and ADR-0099, which ADR-0096, ADR-0037, ADR-0088,
-ADR-0094, ADR-0087, ADR-0091 and ADR-0100 supersede.
+ADR-0059, ADR-0065, ADR-0067, ADR-0087 and ADR-0099, which ADR-0096, ADR-0037,
+ADR-0088, ADR-0094, ADR-0087, ADR-0091, ADR-0105 and ADR-0100 supersede.
 
 `.claude/skills/` holds checklists over these rules: `add-option` (a setting),
 `add-row` (a model server, rail or search backend), `add-adr` (the next record)
