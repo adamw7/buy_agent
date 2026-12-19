@@ -9,6 +9,7 @@ import logging
 import queue
 import threading
 from concurrent.futures import Future
+from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
 
 if TYPE_CHECKING:
@@ -78,9 +79,11 @@ def _first_line(exc: Exception) -> str:
 
 
 class Chromium:
-    """Playwright's headless Chromium, for the one thread that launched it."""
+    """Playwright's headless Chromium, for the one thread that launched it. ``admits``
+    says which addresses a page may reach (ADR-0104): this seam knows none itself."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, admits: Callable[[str], bool]) -> None:
+        self._admits = admits
         api = _sync_api()
         self._error: type[Exception] = api.Error
         self._timeout: type[Exception] = api.TimeoutError
@@ -90,6 +93,8 @@ class Chromium:
             self._context = self._browser.new_context(
                 viewport=VIEWPORT, device_scale_factor=SCALE, user_agent=USER_AGENT
             )
+            # Every request a page makes, its own address first, is asked before it goes.
+            self._context.route("**/*", self._only_admitted)
         except self._error as exc:
             self._playwright.stop()
             raise ScreenshotError(
@@ -99,6 +104,10 @@ class Chromium:
 
     def shoot(self, url: str) -> bytes:
         page = self._context.new_page()
+        # A redirect is never routed, so where one led is only heard of, and then the
+        # picture is refused: it may show what it reached (ADR-0104).
+        strayed: list[str] = []
+        page.on("request", partial(self._note_redirect, strayed))
         try:
             response = page.goto(url, wait_until="domcontentloaded", timeout=LOAD_SECONDS * 1000)
             # An error page would misrepresent a link that works in a real browser.
@@ -109,11 +118,26 @@ class Chromium:
             except self._timeout:
                 logger.debug("%s was still loading; photographing what it has drawn", url)
             picture: bytes = page.screenshot(type="jpeg", quality=QUALITY)
+            if strayed:
+                raise ScreenshotError(f"{url} led to {strayed[0]}, which it may not reach")
             return picture
         except self._error as exc:
             raise ScreenshotError(f"Could not photograph {url}: {_first_line(exc)}") from exc
         finally:
             page.close()
+
+    def _only_admitted(self, route: Any) -> None:
+        """A request ``admits`` refuses never goes; any other goes as it was."""
+        if self._admits(route.request.url):
+            route.continue_()
+        else:
+            logger.debug("Refused %s to a page being photographed", route.request.url)
+            route.abort("blockedbyclient")
+
+    def _note_redirect(self, strayed: list[str], request: Any) -> None:
+        """Note a redirect ``admits`` refuses, which routing never asked about."""
+        if request.redirected_from is not None and not self._admits(request.url):
+            strayed.append(request.url)
 
     def close(self) -> None:
         try:
@@ -130,12 +154,13 @@ class _Job(NamedTuple):
 
 
 class Camera:
-    """Takes pictures of pages, one at a time; ``launch`` is the test seam."""
+    """Takes pictures of pages, one at a time, in the browser ``launch`` starts: a
+    :class:`Chromium` told what it may reach, or a test's stand-in."""
 
     def __init__(
         self,
         *,
-        launch: Callable[[], Browser] = Chromium,
+        launch: Callable[[], Browser],
         idle: float = IDLE_SECONDS,
         wait: float = WAIT_SECONDS,
     ) -> None:

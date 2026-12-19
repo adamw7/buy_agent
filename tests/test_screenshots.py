@@ -32,6 +32,13 @@ from buy_agent.screenshots import (
 
 SHOP = "https://audiosite.example/xm5"
 ROUNDUP = "https://reviews.example/best-headphones"
+#: Where no page being photographed may lead: the router's own (ADR-0104).
+ROUTER = "http://192.168.1.1/"
+
+
+def admits(url: str) -> bool:
+    """What the server hands a browser to ask, in miniature: anywhere but the router."""
+    return not url.startswith(ROUTER)
 
 
 class StandIn:
@@ -265,16 +272,58 @@ class World:
         self.browser_closed = False
         self.stopped = False
         self.settled_within: float | None = None
+        #: The requests a page goes on to make once it is opened, as ``(url, redirected
+        #: from)``: each is routed unless it is a redirect, which Playwright never routes.
+        self.requests: list[tuple[str, str | None]] = []
+        self.routed: list[tuple[str, str]] = []
+
+
+class FakeRoute:
+    """A request held for the context's route handler, which says how it goes on."""
+
+    def __init__(self, world: World, url: str) -> None:
+        self.world = world
+        self.request = SimpleNamespace(url=url)
+
+    def continue_(self) -> None:
+        self.world.routed.append((self.request.url, "continued"))
+
+    def abort(self, why: str) -> None:
+        self.world.routed.append((self.request.url, f"aborted: {why}"))
+
+
+class FakeContext:
+    def __init__(self, world: World) -> None:
+        self.world = world
+        self.handler: Any = None
+
+    def route(self, pattern: str, handler: Any) -> None:
+        assert pattern == "**/*", "every request a page makes"
+        self.handler = handler
+
+    def new_page(self) -> FakePage:
+        return FakePage(self.world, self.handler)
 
 
 class FakePage:
-    def __init__(self, world: World) -> None:
+    def __init__(self, world: World, route: Any = None) -> None:
         self.world = world
+        self.route = route
+        self.listeners: dict[str, list[Any]] = {}
+
+    def on(self, event: str, listener: Any) -> None:
+        self.listeners.setdefault(event, []).append(listener)
 
     def goto(self, url: str, **how: Any) -> Any:
         self.world.visits.append((url, how))
         if self.world.goto_fails:
             raise self.world.goto_fails
+        for address, redirected_from in [(url, None), *self.world.requests]:
+            request = SimpleNamespace(url=address, redirected_from=redirected_from)
+            for listener in self.listeners.get("request", []):
+                listener(request)
+            if redirected_from is None and self.route is not None:
+                self.route(FakeRoute(self.world, address))
         return None if self.world.status is None else SimpleNamespace(status=self.world.status)
 
     def wait_for_load_state(self, state: str, *, timeout: float) -> None:
@@ -297,7 +346,7 @@ def playwright_module(world: World) -> ModuleType:
     class Browser:
         def new_context(self, **settings: Any) -> Any:
             world.context = settings
-            return SimpleNamespace(new_page=lambda: FakePage(world))
+            return FakeContext(world)
 
         def close(self) -> None:
             world.browser_closed = True
@@ -351,7 +400,7 @@ def test_a_missing_playwright_is_one_command_and_not_an_import_error(
     no_playwright: None,
 ) -> None:
     with pytest.raises(ScreenshotError) as refused:
-        Chromium()
+        Chromium(admits=admits)
 
     assert INSTALL in str(refused.value)
 
@@ -359,7 +408,7 @@ def test_a_missing_playwright_is_one_command_and_not_an_import_error(
 def test_a_page_is_photographed_at_the_size_the_card_draws_it(world: World) -> None:
     """A laptop's window, laid out at full width and taken at half the pixels -- the
     desktop layout a shopper would see, in a fifth of the bytes."""
-    browser = Chromium()
+    browser = Chromium(admits=admits)
 
     assert browser.shoot(SHOP) == b"\xff\xd8 a jpeg"
     assert world.context == {
@@ -373,12 +422,41 @@ def test_a_page_is_photographed_at_the_size_the_card_draws_it(world: World) -> N
     assert world.pages_closed == 1
 
 
+def test_every_request_a_page_makes_is_asked_before_it_goes(world: World) -> None:
+    """The page itself and all it draws with: an image off the router never goes, and the
+    rest go as they were (ADR-0104)."""
+    world.requests = [(f"{ROUTER}logo.png", None), (ROUNDUP, None)]
+
+    assert Chromium(admits=admits).shoot(SHOP) == b"\xff\xd8 a jpeg"
+    assert world.routed == [
+        (SHOP, "continued"),
+        (f"{ROUTER}logo.png", "aborted: blockedbyclient"),
+        (ROUNDUP, "continued"),
+    ]
+
+
+def test_a_page_redirected_where_it_may_not_go_is_not_photographed(world: World) -> None:
+    """A redirect is never routed, so it has gone by the time it is heard of: the
+    picture, which may show what it reached, is refused rather than handed back."""
+    world.requests = [(ROUTER, SHOP)]
+
+    with pytest.raises(ScreenshotError, match=f"{SHOP} led to {ROUTER}, which it may not"):
+        Chromium(admits=admits).shoot(SHOP)
+    assert world.pages_closed == 1
+
+
+def test_a_page_redirected_where_it_may_go_is_photographed(world: World) -> None:
+    world.requests = [(ROUNDUP, SHOP)]
+
+    assert Chromium(admits=admits).shoot(SHOP) == b"\xff\xd8 a jpeg"
+
+
 def test_a_page_is_given_its_two_waits_in_the_milliseconds_playwright_counts_in(
     world: World,
 ) -> None:
     """Playwright's ``timeout`` is milliseconds, not seconds, so a wait written in
     seconds would be a thousandth of itself -- and ``None`` is no limit at all."""
-    Chromium().shoot(SHOP)
+    Chromium(admits=admits).shoot(SHOP)
 
     assert world.visits[0][1]["timeout"] == LOAD_SECONDS * 1000
     assert world.settled_within == SETTLE_SECONDS * 1000
@@ -388,7 +466,7 @@ def test_a_page_still_loading_is_photographed_as_far_as_it_got(world: World) -> 
     """Shops load trackers for a long time; what is on the screen by then is the page."""
     world.still_loading = True
 
-    assert Chromium().shoot(SHOP) == b"\xff\xd8 a jpeg"
+    assert Chromium(admits=admits).shoot(SHOP) == b"\xff\xd8 a jpeg"
 
 
 @pytest.mark.parametrize("status", [400, 403])
@@ -400,7 +478,7 @@ def test_a_page_that_answered_with_an_error_is_not_photographed(
     world.status = status
 
     with pytest.raises(ScreenshotError, match=f"answered {status}"):
-        Chromium().shoot(SHOP)
+        Chromium(admits=admits).shoot(SHOP)
     assert world.pictures == []
     assert world.pages_closed == 1
 
@@ -409,7 +487,7 @@ def test_a_failure_with_nothing_to_say_is_named_by_its_kind(world: World) -> Non
     world.goto_fails = FakeTimeout("")
 
     with pytest.raises(ScreenshotError, match="FakeTimeout$"):
-        Chromium().shoot(SHOP)
+        Chromium(admits=admits).shoot(SHOP)
 
 
 def test_a_browser_that_is_not_installed_says_how_to_install_it(world: World) -> None:
@@ -418,7 +496,7 @@ def test_a_browser_that_is_not_installed_says_how_to_install_it(world: World) ->
     world.launch_fails = FakeError("BrowserType.launch: Executable doesn't exist at C:\\x\n...")
 
     with pytest.raises(ScreenshotError) as refused:
-        Chromium()
+        Chromium(admits=admits)
 
     assert "Executable doesn't exist" in str(refused.value)
     assert INSTALL in str(refused.value)
@@ -426,7 +504,7 @@ def test_a_browser_that_is_not_installed_says_how_to_install_it(world: World) ->
 
 
 def test_letting_a_browser_go_closes_it_and_stops_playwright(world: World) -> None:
-    browser = Chromium()
+    browser = Chromium(admits=admits)
 
     browser.close()
 

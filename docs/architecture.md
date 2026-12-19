@@ -111,7 +111,7 @@ graph TB
         server("<b>HTTP server</b><br/><i>[Container: Python, stdlib]</i><br/>The built UI, the JSON API,<br/>and a run's log lines as<br/>Server-Sent Events")
         paying("<b>Paying</b><br/><i>[Container: Python library,<br/>optional]</i><br/>A cart from one grounded<br/>product, two signed AP2<br/>mandates and a rail. After<br/>the pipeline, never in it")
         pipeline("<b>Agent pipeline</b><br/><i>[Container: Python library]</i><br/>BuyAgent.run(): search,<br/>extract, ground, deduplicate,<br/>rank, for every front end")
-        camera("<b>Camera</b><br/><i>[Container: Playwright,<br/>optional]</i><br/>One headless Chromium<br/>(screenshots.py)<br/>photographing a card's page,<br/>on a loopback server only")
+        camera("<b>Camera</b><br/><i>[Container: Playwright,<br/>optional]</i><br/>One headless Chromium<br/>(screenshots.py)<br/>photographing a card's page,<br/>on a loopback server only,<br/>reaching only the public web")
         store[("<b>Cache directory</b><br/><i>[Container: JSON files]</i><br/>$BUY_AGENT_CACHE_DIR: the<br/>pages and answers a run may<br/>reuse, the journal of past<br/>runs, the benchmark's board")]
     end
 
@@ -249,7 +249,7 @@ graph LR
     extraction("<b>Extraction</b><br/><i>[Component: extraction.py]</i><br/>Both prompts, plus<br/>name cleaning<br/>and merging of variant names")
     search("<b>Search</b><br/><i>[Component: search.py]</i><br/>One row per backend: where<br/>it listens, its key, how it is<br/>asked. Asks once more where<br/>it failed, then raises<br/>SearchError")
     sources("<b>Sources</b><br/><i>[Component: sources.py]</i><br/>A trusted source as a domain<br/>and a term: narrows the query,<br/>and says whether a result<br/>came from it")
-    fetch("<b>Fetch</b><br/><i>[Component: fetch.py]</i><br/>Fetches pages in parallel,<br/>writes their JSON-LD as lines<br/>(structured.py), keeps the lines<br/>quoting a figure or stock and<br/>those passing judgement, asks<br/>a page that said to again once,<br/>and tallies the failures")
+    fetch("<b>Fetch</b><br/><i>[Component: fetch.py]</i><br/>Fetches pages in parallel,<br/>writes their JSON-LD as lines<br/>(structured.py), keeps the lines<br/>quoting a figure or stock and<br/>those passing judgement, asks<br/>a page that said to again once,<br/>reads only the public web<br/>(addresses.py), and tallies<br/>the failures")
     verification("<b>Verification</b><br/><i>[Component: verification.py]</i><br/>Drops products no source<br/>named, blanks figures, stock,<br/>condition and quotes the text<br/>lacks, and links each product<br/>and quote to its page")
     constraints("<b>Constraints</b><br/><i>[Component: constraints.py]</i><br/>The shopper's bounds, after<br/>merging and before ranking;<br/>an unknown figure passes,<br/>marked to rank after the rest")
     ranking("<b>Ranking</b><br/><i>[Component: ranking.py]</i><br/>Weighted score over rating,<br/>popularity and price in one<br/>currency, and the shares it<br/>was blended from. No LLM")

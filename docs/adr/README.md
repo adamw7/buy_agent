@@ -112,6 +112,7 @@ running on the shopper's own machine, and it cannot be trusted with judgement.
 | [0101](0101-end-the-extraction-prompt-by-asking-for-the-figures.md) | End the extraction prompt by asking for the figures | Accepted |
 | [0102](0102-drop-a-product-whose-name-gives-only-other-years.md) | Drop a product whose name gives only years the request does not | Accepted |
 | [0103](0103-name-each-action-by-its-major-tag.md) | Name each action by its major tag, and each image by its digest | Accepted |
+| [0104](0104-photograph-only-the-public-web.md) | Photograph only the public web, as fetching reads it | Accepted |
 
 ADR-0002 onwards are retrospective: they record decisions that were already in
 the code when the log was started, so their dates are when they were written

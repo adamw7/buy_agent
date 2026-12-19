@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ipaddress
 import logging
 import re
 from collections import Counter
@@ -15,6 +14,7 @@ from typing import TYPE_CHECKING, NamedTuple
 import httpx
 from lxml import html as lxml_html
 
+from buy_agent.addresses import on_the_public_web
 from buy_agent.cache import PAGES, DiskCache, open_cache
 from buy_agent.models import JUDGEMENT, STANDING_PHRASES
 from buy_agent.money import SCANNED_CODES, SIGNS, WORDS
@@ -85,19 +85,6 @@ _TRANSFER_FAILED = "failed mid-transfer"
 _NOT_HTML = "did not answer with HTML"
 _NOTHING_KEPT = "quoted no prices and no verdicts"
 _PRIVATE = "pointed inside a private network"
-
-#: Names only a private network answers to, beside a name of one label (``ollama``):
-#: a search result is a page on the public web, and these never are (ADR-0092).
-_PRIVATE_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home.arpa", ".intranet")
-#: A label an address may be spelt in that ``ipaddress`` does not read: ``0x7f``, ``0177``.
-_NUMERIC_LABEL = re.compile(r"0x[0-9a-f]*|[0-9]+", re.IGNORECASE)
-#: NAT64's well-known prefix (RFC 6052): a gateway connects to the IPv4 address in its last
-#: 32 bits, which ``is_global`` never reads -- it judges the prefix, which is global.
-_NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
-#: The deprecated IPv4-compatible form (RFC 4291), ``::127.0.0.1``: ``is_global`` judges
-#: it as IPv6 and passes it, so it is read as the IPv4 address it spells. Holds ``::``
-#: and ``::1`` too, which read as 0.0.0.0 and 0.0.0.1, neither global.
-_IPV4_COMPATIBLE = ipaddress.IPv6Network("::/96")
 
 
 class PrivateAddress(httpx.InvalidURL):
@@ -244,26 +231,6 @@ def read_page(
         logger.debug("Nothing could be read out of %s", url)
         return PageText("", _NOTHING_KEPT)
     return PageText(text)
-
-
-def on_the_public_web(host: str) -> bool:
-    """Whether a host could be a page on the public web: not an address on a private
-    network or this machine, however it is spelt, and not a name only one answers to. A
-    public name resolving to a private address is not caught here (ADR-0092)."""
-    name = host.strip().rstrip(".").lower()
-    try:
-        address = ipaddress.ip_address(name)
-    except ValueError:
-        pass
-    else:
-        if address in _NAT64 or address in _IPV4_COMPATIBLE:
-            address = ipaddress.IPv4Address(int(address) & 0xFFFF_FFFF)
-        return address.is_global
-    labels = name.split(".")
-    if len(labels) < 2 or name.endswith(_PRIVATE_SUFFIXES) or name == "localhost":
-        return False
-    # ``0x7f.1`` and ``2130706433`` are 127.0.0.1 to a resolver, if not to ``ipaddress``.
-    return not all(_NUMERIC_LABEL.fullmatch(label) for label in labels)
 
 
 def refuse_private(request: httpx.Request) -> None:

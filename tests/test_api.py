@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
+from buy_agent import api as api_module
+from buy_agent.addresses import stays_on_the_public_web
 from buy_agent.agent import every_step_passes, journal_for
 from buy_agent.api import (
     LIMITS,
@@ -18,6 +21,7 @@ from buy_agent.api import (
     parse_options,
     pay_now,
     product_payload,
+    public_camera,
     rank_again,
     results_payload,
     run_agent,
@@ -811,9 +815,13 @@ def test_the_form_is_told_whether_this_server_takes_screenshots() -> None:
         "data:text/html,<h1>hi</h1>",
         "https://",
         "",
+        # A search hit's link, fetching refused and the card still carried (ADR-0104).
+        "http://192.168.1.1/",
+        "http://localhost:11434/api/tags",
+        "http://169.254.169.254/latest/meta-data/",
     ],
 )
-def test_only_a_web_page_is_photographed(address: str) -> None:
+def test_only_a_page_on_the_public_web_is_photographed(address: str) -> None:
     camera = Photographer()
 
     with pytest.raises(ApiError) as refused:
@@ -821,6 +829,31 @@ def test_only_a_web_page_is_photographed(address: str) -> None:
 
     assert refused.value.status == 400
     assert camera.asked == [], "the browser was pointed at it anyway"
+
+
+def test_a_camera_reaches_only_the_public_web(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every page the camera opens, and every request one makes, is asked as fetching
+    asks it (ADR-0104): the browser seam is told, as it knows no rule of its own."""
+    told: list[Any] = []
+
+    class Browser:
+        def __init__(self, *, admits: Any) -> None:
+            told.append(admits)
+
+        def shoot(self, url: str) -> bytes:
+            return f"jpeg of {url}".encode()
+
+        def close(self) -> None:
+            """Nothing to let go of."""
+
+    monkeypatch.setattr(api_module, "Chromium", Browser)
+    camera = public_camera()
+    try:
+        assert camera.shoot("https://shop.example/xm5") == b"jpeg of https://shop.example/xm5"
+    finally:
+        camera.close()
+
+    assert told == [stays_on_the_public_web]
 
 
 def test_a_page_served_without_tls_is_still_a_web_page() -> None:

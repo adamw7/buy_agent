@@ -65,7 +65,9 @@ _LAYERS: dict[str, tuple[str, ...]] = {
         "screenshots.py",
     ),
     "settings": ("config.py", "logging_setup.py", "version.py"),
-    "domain": ("models.py", "money.py", "sources.py", "bounds.py", "structured.py"),
+    "domain": (
+        "models.py", "money.py", "sources.py", "bounds.py", "structured.py", "addresses.py"
+    ),
 }
 
 #: Which layer may reach which, and nothing else.

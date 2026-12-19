@@ -641,6 +641,8 @@ def test_the_pipeline_is_the_code_between_the_pages_and_the_scorecard() -> None:
 #: What a run reaches that cannot move what it reports or how that scores, each with
 #: why. Every other module ``BuyAgent.run`` reaches is ``pipeline.MODULES``'s.
 OUTSIDE_THE_FINGERPRINT: dict[str, str] = {
+    "addresses.py": "which page may be fetched: the runner hands every agent its case's "
+                    "pages in place of enrich",
     "cache.py": "every case runs with nothing remembered: its cache_ttl is 0 (ADR-0044)",
     "config.py": "it resolves values: each case fixes the counts and the cache, and "
                  "pipeline.settings records what reaches the model (ADR-0075)",

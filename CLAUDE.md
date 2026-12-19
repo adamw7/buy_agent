@@ -190,6 +190,7 @@ against the set it leaves (ADR-0043).
 | `extraction.py` | Both prompts and chains, name cleaning, the request's years, deduplication |
 | `fetch.py` | Streams pages to a ceiling, keeps lines quoting a figure, a listing's standing or a judgement, tallies failures |
 | `structured.py` | A page's schema.org JSON-LD, written as lines a shop prints; no HTML, no I/O |
+| `addresses.py` | Which addresses a page may be read from: the public web; no I/O |
 | `cache.py` | What a run can reuse: page text and answers, nothing else |
 | `journal.py` | What past runs of this search reported, and what moved since |
 | `verification.py` | Drops products, figures and quotes the sources lack; links what is left |
@@ -355,10 +356,13 @@ where HTTP, threads, env reads and files may go; ADR-0047), listed in
   whole then each step. `agent.py`'s `_Stopwatch` times steps, never their
   modules; `logging_setup.seconds_label`, shared with the benchmark, writes
   durations.
-- **Pages come only off the public web** (ADR-0092): `fetch.on_the_public_web`
-  refuses non-global IPs, single-label names, private suffixes and numeric
-  spellings, for `_markup`'s first URL and each redirect (`refuse_private`, the
-  client's request hook). Any new reader of a web URL goes through it.
+- **Pages come only off the public web** (ADR-0092, ADR-0104):
+  `addresses.on_the_public_web` refuses non-global IPs, single-label names, private
+  suffixes and numeric spellings. `fetch` asks it for `_markup`'s first URL and each
+  redirect (`refuse_private`, the client's request hook); the camera for the page
+  (`addresses.public_page`, in `api.screenshot`) and every request it makes
+  (`stays_on_the_public_web`, handed to `screenshots.Chromium` as `admits`), refusing
+  the picture where a redirect strayed. Any new reader of a web URL goes through it.
 - **The web is asked twice, the model once, with the clock handed in** (ADR-0034,
   ADR-0053, ADR-0051). `fetch.py` and `search.py` take `wait` (`time.sleep` from
   `BuyAgent`, `None` in tests to ask once). A 429/503 page is retried after a
@@ -500,7 +504,8 @@ to the built app, falling back to `index.html`. `README.md` lists the endpoints.
   `/api/models` explains, and a run is refused on `base_url`.
 - **Only a loopback-bound server with Playwright takes pictures** (ADR-0065), via
   `server.camera_for`, as `defaults_payload.screenshots` tells; the pipeline
-  knows nothing of them. Only `http`/`https`; a failure is a 502.
+  knows nothing of them. Only `http`/`https` on the public web (ADR-0104), the
+  camera built by `api.public_camera`; a failure is a 502.
   `screenshots.Camera` is one browser on one thread, launched lazily, closed after
   a minute idle.
 - **Every request is answered:** `do_GET`/`do_POST` end in `_send_failure` (an
