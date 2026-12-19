@@ -49,7 +49,10 @@ function Interpreter {
         Where-Object { Test-Path -LiteralPath $_ } |
         Select-Object -First 1
     if ($venv) { return $venv }
-    $onPath = Get-Command 'python' -ErrorAction SilentlyContinue | Select-Object -First 1
+    # A program, not any command: a bare lookup first searches every module on
+    # PSModulePath for a cmdlet of that name, seconds on a fresh runner (ADR-0105).
+    $onPath = Get-Command 'python' -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
     if ($onPath) {
         Note "there is no .venv, so this runs $($onPath.Source)"
         return $onPath.Source
@@ -91,7 +94,7 @@ if ($Only -contains 'python') {
 }
 
 if ($Only -contains 'ui') {
-    if (-not (Get-Command 'npm' -ErrorAction SilentlyContinue)) {
+    if (-not (Get-Command 'npm' -CommandType Application -ErrorAction SilentlyContinue)) {
         $failed += 'npm: not on PATH -- run .\scripts\setup.ps1'
     } else {
         Job 'npm' (Join-Path $root 'ui') 'npm' @(
