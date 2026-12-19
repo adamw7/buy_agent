@@ -72,8 +72,9 @@ encodings, sockets or `start.ps1` should get. Workflows read `.python-version` a
 `.nvmrc`; only the `Dockerfile`'s base images repeat them. Of the scheduled
 workflows and `release.yml` (`docs/testing.md`, `docs/docker.md`), only dependency
 review gates a PR. Every checkout sets `persist-credentials: false`; `release.yml`
-caches nothing (ADR-0092). `automerge.yml` squash-merges a same-repo, non-draft PR
-once `ci.yml` and `audit.yml` pass on its head, unless labelled `no-automerge`
+caches nothing (ADR-0092). Actions are named by major tag (`@v4`), images by
+digest (ADR-0103). `automerge.yml` squash-merges a same-repo, non-draft PR once
+`ci.yml` and `audit.yml` pass on its head, unless labelled `no-automerge`
 (ADR-0086). Floors: 99% branch coverage over the package, `benchmark/` and
 `scripts/` (ADR-0064); 98% statements and lines in `ui/angular.json`, no branch
 floor; 75% mutation (ADR-0016).

@@ -1235,6 +1235,34 @@ def test_every_workflow_sets_up_the_toolchains_the_pin_files_name(workflow: Path
         )
 
 
+def test_every_action_is_named_by_its_major_tag() -> None:
+    """`@v4`, never a digest or an exact release, and no version comment beside it: a
+    pin Renovate or a hand left would be the one action not moving with the rest
+    (ADR-0103). Across every workflow at once, since one (automerge) uses none."""
+    named = {
+        (workflow.name, action)
+        for workflow in workflows()
+        for action in re.findall(
+            r"^\s+(?:- )?uses: (.+)$", workflow.read_text(encoding="utf-8"), re.M
+        )
+    }
+
+    assert named, "no workflow uses an action; this test has outlived its rule"
+    for workflow, action in sorted(named):
+        assert re.fullmatch(r"[\w.-]+/[\w./-]+@v\d+", action), (
+            f"{workflow} names {action!r}, not owner/name@vN"
+        )
+
+
+def test_renovate_pins_images_and_not_actions() -> None:
+    """An image tag moved under the build changes what ships; an action's major tag is
+    meant to move (ADR-0103)."""
+    config = (_ROOT / "renovate.json5").read_text(encoding="utf-8")
+
+    assert "'docker:pinDigests'," in config
+    assert "pinGitHubActionDigests" not in config
+
+
 #: ``pip install [--flag ...] -r <file>``, wherever a workflow runs one.
 _PIP_INSTALL = re.compile(r"pip install (?:-[-\w]+ )*-r (\S+)")
 

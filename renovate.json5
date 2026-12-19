@@ -1,11 +1,11 @@
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
 
-  // Without this file Renovate watched only `.github/workflows/`. Actions and images
-  // are pinned by digest, which a tag can be moved off and a digest cannot (ADR-0092).
+  // Without this file Renovate watched only `.github/workflows/`. Images are pinned by
+  // digest, which a tag can be moved off and a digest cannot (ADR-0092); actions are
+  // named by their major tag, so nothing here pins them (ADR-0103).
   extends: [
     'config:recommended',
-    'helpers:pinGitHubActionDigests',
     'docker:pinDigests',
   ],
 

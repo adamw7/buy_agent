@@ -157,6 +157,8 @@ Coverage cannot see rules that hold *between* files, so
   scripts read them, and no script or page writes either version down; `ci.yml`
   runs its checks through `scripts/preflight.ps1` and does nothing beside it but
   install (ADR-0091);
+- every workflow names its actions by major tag, and Renovate pins images by
+  digest but not actions (ADR-0103);
 - everything a release publishes is scanned before it is pushed and attested,
   and only a job that attests can mint a token naming the run (ADR-0069);
 - the image installs `requirements-lock.txt`, which pins what `requirements.txt` pins,

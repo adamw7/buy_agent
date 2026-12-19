@@ -8,5 +8,5 @@ rules:
   unpinned-uses:
     config:
       policies:
-        # A tag at least; Renovate pins each to a digest (renovate.json5).
+        # A tag at least: each action is named by its major tag (ADR-0103).
         "*": ref-pin
