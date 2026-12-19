@@ -8,7 +8,7 @@ import re
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
-from buy_agent.extraction import GENERIC_WORDS, NAME_TOKENS, SUPERLATIVES
+from buy_agent.extraction import GENERIC_WORDS, SUPERLATIVES
 from buy_agent.models import (
     JUDGEMENT,
     QUALIFIERS,
@@ -17,6 +17,15 @@ from buy_agent.models import (
     nothing_recorded,
 )
 from buy_agent.money import plain_figures
+from buy_agent.words import (
+    COUNTED,
+    COUNTED_AFTER,
+    COUNTED_BEFORE,
+    OUT_OF,
+    RATED,
+    STARS,
+    words_of,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -33,20 +42,19 @@ NAME_COVERAGE = 0.6
 _QUOTE_WINDOW = 5
 _QUOTE_COVERAGE = 0.6
 
-#: A rating counts only beside its scale: "4.3/5", "4.3 stars", "rated 4.3".
-_RATING_AFTER = r"(?:\s*(?:/\s*5\b|(?:out\s+of|of)\s+5\b)|[\s-]*stars?\b)"
+#: A rating counts only beside its scale, in any language ``words`` reads (ADR-0106):
+#: "4.3/5", "4.3 stars", "4,3 von 5 Sternen", "rated 4.3", "5つ星のうち4.3".
+_RATING_AFTER = rf"(?:\s*(?:/\s*5\b|{OUT_OF}\s+5\b)|[\s-]*{STARS})"
 #: A generous gap, for "rated a solid 4.6".
-_RATING_BEFORE = rf"(?:rated|rating|score[ds]?)\b(?![^\d]{{0,12}}{SUPERLATIVES}\b)[^\d]{{0,12}}"
-_RATING_OUT_OF_TEN = r"\s*(?:/\s*10\b|(?:out\s+of|of)\s+10\b)"
+_RATING_BEFORE = rf"{RATED}(?![^\d]{{0,12}}{SUPERLATIVES}\b)[^\d]{{0,12}}"
+_RATING_OUT_OF_TEN = rf"\s*(?:/\s*10\b|{OUT_OF}\s+10\b)"
 
 #: A review count counts only beside who is counted: bare, "720" matches "WH-CH720N".
-_COUNTED = (
-    r"(?:reviews?|ratings?|reviewers?|shoppers?|customers?|buyers?|owners?|users?|votes?)"
-)
-#: Two words of room: "1,024 verified customer reviews".
-_COUNT_AFTER = rf"\s+(?:\w+\s+){{0,2}}{_COUNTED}\b"
+#: Two words of room: "1,024 verified customer reviews"; none in a script without
+#: spaces: "1,234件のレビュー".
+_COUNT_AFTER = rf"(?:\s+(?:\w+\s+){{0,2}}{COUNTED}\b|{COUNTED_AFTER})"
 #: The same gap :data:`_RATING_BEFORE` leaves, for "Reviews (3,200)".
-_COUNT_BEFORE = rf"{_COUNTED}\b[^\d]{{0,12}}"
+_COUNT_BEFORE = rf"(?:{COUNTED}\b|{COUNTED_BEFORE})[^\d]{{0,12}}"
 
 #: Any rating or count of reviews, as :func:`mentions_rating` and
 #: :func:`mentions_review_count` read one: what a quote restating figures prints.
@@ -105,12 +113,12 @@ def mentions_review_count(haystack: str, value: float) -> bool:
 
 def distinctive_words(name: str) -> list[str]:
     """The words of ``name`` that identify something rather than describe it."""
-    return [token for token in NAME_TOKENS.findall(name.lower()) if token not in GENERIC_WORDS]
+    return [token for token in words_of(name) if token not in GENERIC_WORDS]
 
 
 def word_coverage(tokens: Sequence[str], text: str) -> float:
     """Share of ``tokens`` appearing in ``text`` as words of their own."""
-    return _coverage(tokens, frozenset(NAME_TOKENS.findall(text.lower())))
+    return _coverage(tokens, frozenset(words_of(text)))
 
 
 def _coverage(tokens: Sequence[str], words: frozenset[str]) -> float:
@@ -127,25 +135,25 @@ def mentions_name(haystack: str, name: str) -> bool:
     numbers every one: the 0.6 bar alone let "WH-1000XM6" pass on a page about the XM5,
     borrowing its figures, link and quotes (ADR-0099, ADR-0100)."""
     tokens = distinctive_words(name)
-    written = NAME_TOKENS.findall(haystack.lower())
-    words = frozenset(written)
+    written = words_of(haystack)
+    printed = frozenset(written)
     numbers = _model_numbers(tokens)
-    if not numbers <= words:
+    if not numbers <= printed:
         # Spelt across two words is the same number: "16GB" printed as "16 GB".
-        words |= numbers & {first + second for first, second in pairwise(written)}
+        printed |= numbers & {first + second for first, second in pairwise(written)}
         # And the other way round: "256 GB" named, "256GB" printed (ADR-0100).
-        words |= _run_together(NAME_TOKENS.findall(name.lower()), numbers - words, words)
-    return numbers <= words and _coverage(tokens, words) >= NAME_COVERAGE
+        printed |= _run_together(words_of(name), numbers - printed, printed)
+    return numbers <= printed and _coverage(tokens, printed) >= NAME_COVERAGE
 
 
 def _run_together(
-    named: Sequence[str], missing: set[str], words: frozenset[str]
+    named: Sequence[str], missing: set[str], printed: frozenset[str]
 ) -> set[str]:
     """The ``missing`` numbers of a name the pages print run together with the name's
     word beside them: "256" of "256 GB", on a page printing "256GB" (ADR-0100)."""
     found: set[str] = set()
     for first, second in pairwise(named):
-        if first + second in words:
+        if first + second in printed:
             found |= missing & {first, second}
     return found
 
@@ -290,7 +298,8 @@ def verify_standing(
 
 
 def running_words(text: str) -> str:
-    return " ".join(NAME_TOKENS.findall(plain_figures(text).lower()))
+    """``text`` as its words, one space apart: what a quote is matched as."""
+    return " ".join(words_of(text))
 
 
 def _runs(words: list[str]) -> list[str]:

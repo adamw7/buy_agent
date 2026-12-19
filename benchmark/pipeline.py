@@ -22,6 +22,7 @@ from buy_agent import (
     ranking,
     structured,
     verification,
+    words,
 )
 from benchmark import query, runner, scoring
 
@@ -34,7 +35,7 @@ if TYPE_CHECKING:
 #: their own.
 MODULES: tuple[ModuleType, ...] = (
     agent, chat, constraints, extraction, fetch, models, money, providers, ranking, structured,
-    verification, runner, scoring, query,
+    verification, words, runner, scoring, query,
 )
 
 _DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)

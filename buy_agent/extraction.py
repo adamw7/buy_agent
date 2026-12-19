@@ -18,6 +18,7 @@ from buy_agent.models import (
     nothing_recorded,
 )
 from buy_agent.money import SCANNED_CODES, SIGNS, WORDS
+from buy_agent.words import spelled, words_of
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -86,6 +87,18 @@ SUPERLATIVES = r"(?:best|top|cheapest|worst|greatest)"
 #: A name opening on a superlative: "12 Best ...", "The 5 Best ...", "Top ...".
 _SUPERLATIVE = re.compile(rf"^\s*(the\s+)?(\d+\s+)?{SUPERLATIVES}\b", re.IGNORECASE)
 
+#: The same headline in the other languages read (ADR-0106): "Die 10 besten ...", "Les
+#: meilleurs ...", "10 лучших ...", "おすすめ10選", "十大...推荐", "추천 순위".
+_ROUNDUP = r"""
+      ^\s*(?:die|les|los|las|le|i|gli|os|as|de|het|el|la)?\s*(?:top\s*)?(?:\d+\s+)?
+      (?:besten?|meilleur(?:e?s)?|mejores?|migliori|melhores|beste|najlepsz\w*|лучш\w*
+        |найкращ\w*|bästa|bedste|nejlepší)\b
+    | ^\s*(?:топ|рейтинг|en\s+iyi)\b
+    | \b(?:kaufberatung|ratgeber|guide\s+d['’]achat|gu[ií]a\s+de\s+compra|guida\s+all['’]acquisto
+        |guia\s+de\s+compra|koopgids|poradnik\s+zakupowy|подборка)\b
+    | おすすめ|オススメ|ランキング|\d+選|推荐|推薦|排行|排名|十大|盘点|盤點|추천|순위|베스트
+"""
+
 #: Article headlines the model mistakes for products.
 _NOT_A_PRODUCT = re.compile(
     rf"""
@@ -93,16 +106,23 @@ _NOT_A_PRODUCT = re.compile(
     | \bbuy(ing)?\s+guide\b
     | ^\s*(how|why|what|which|where)\b                            # "How to choose ..."
     | \b(deals|coupons?)\b
+    | {_ROUNDUP}
     """,
     re.IGNORECASE | re.VERBOSE,
 )
 
+#: What makes a name a question, in any script.
+_QUESTION_MARKS = frozenset("?？¿؟")
+
 #: Publisher credit at the end of a headline: "Sony WH-1000XM5 | AudioSite".
 _SITE_SUFFIX = re.compile(r"\s+\|\s+")
 
-#: Words models tack onto a name when copying it off a review page.
+#: Words models tack onto a name when copying it off a review page, in each language
+#: read: "... im Test", "... recenzja", "... обзор", "... レビュー", "... 评测".
 _TRAILING_NOISE = re.compile(
-    r"\s*[-|:,]?\s*\b(reviews?|prices?|deals?|on sale|tested|hands[- ]on)\b\s*$",
+    r"\s*[-|:,–—]?\s*(?:\b(?:reviews?|prices?|deals?|on sale|tested|hands[- ]on|im\s+test"
+    r"|testbericht|recenzja|recensione|análisis|обзор|огляд)\b"
+    r"|レビュー|评测|評測|리뷰)\s*$",
     re.IGNORECASE,
 )
 
@@ -112,21 +132,38 @@ _MODEL_NUMBER = re.compile(r"\b(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]+\b", re
 #: Article titles run long.
 _MAX_NAME_LENGTH = 80
 
-#: Words that describe a product without identifying it (ADR-0008).
+#: Words that describe a product without identifying it (ADR-0008), folded as
+#: :func:`buy_agent.words.words` reads a name. Beside English, the colours and joins of
+#: the languages written with spaces that ``words`` has figures for (ADR-0106): no single
+#: letters, which name models ("Nikon Z 6"), and no word an English name carries.
 GENERIC_WORDS = frozenset(
-    """
-    a an and the with for
-    wireless wired bluetooth
-    headphone headphones headset earbud earbuds earphones buds
-    noise cancelling canceling cancellation anc
-    over on in ear ears overear onear inear
-    black white silver blue red grey gray
-    new latest edition version model
-    """.split()
-)
+    spelled(
+        """
+        a an and the with for
+        wireless wired bluetooth
+        headphone headphones headset earbud earbuds earphones buds
+        noise cancelling canceling cancellation anc
+        over on in ear ears overear onear inear
+        black white silver blue red grey gray
+        new latest edition version model
 
-#: Shared, so merging and grounding agree.
-NAME_TOKENS = re.compile(r"[a-z0-9]+")
+        und mit für kabellos kabellose schwarz weiß weiss silber blau rot grau
+        et avec pour sans fil noir noire blanc blanche argent bleu rouge gris
+        con para inalámbrico inalámbricos negro blanco plata azul rojo
+        con senza fili nero bianco argento blu rosso grigio
+        sem fio preto branco prata azul vermelho cinza
+        voor draadloos draadloze zwart wit zilver blauw rood grijs
+        dla bezprzewodowe bezprzewodowy czarny czarne biały białe srebrny niebieski
+        czerwony szary
+        och med för trådlös trådlösa svart vit silver blå röd grå
+        og til trådløs trådløse hvit hvid sølv blå rød grå
+        для беспроводные беспроводной черный чёрный белый серебристый синий
+        красный серый
+        для бездротові бездротовий чорний білий сріблястий синій червоний сірий
+        ve ile için kablosuz siyah beyaz gümüş mavi kırmızı gri
+        """
+    ).split()
+)
 
 #: A year, alone or as a span ("1944", "1943-45", "1944 or 1945"), standing on its own
 #: rather than inside a model number ("2000D", "WH-1000XM5"), a path, or a grouped or
@@ -208,7 +245,7 @@ def clean_name(name: str) -> str:
 def looks_like_a_product(name: str) -> bool:
     """Whether ``name`` reads like a product rather than the page it came from."""
     name = name.strip()
-    if not name or len(name) > _MAX_NAME_LENGTH or "?" in name:
+    if not name or len(name) > _MAX_NAME_LENGTH or not _QUESTION_MARKS.isdisjoint(name):
         return False
     if not _NOT_A_PRODUCT.search(name):
         return True
@@ -380,8 +417,8 @@ def _fold_once(products: Sequence[Product], record: Recorder) -> list[Product]:
 
 def _same_product(left: str, right: str) -> bool:
     """Whether two names differ only by descriptive words."""
-    left_tokens = frozenset(NAME_TOKENS.findall(left.lower()))
-    right_tokens = frozenset(NAME_TOKENS.findall(right.lower()))
+    left_tokens = frozenset(words_of(left))
+    right_tokens = frozenset(words_of(right))
     if not left_tokens or not right_tokens:
         return False
     if not (left_tokens <= right_tokens or right_tokens <= left_tokens):

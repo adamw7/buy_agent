@@ -201,6 +201,7 @@ against the set it leaves (ADR-0043).
 | `ranking.py` | Scoring and sorting, and what each score is made of; no LLM |
 | `models.py` | `ExtractedProduct` (LLM-facing) vs `Product` (domain); which currency a set is counted in |
 | `money.py` | Every currency table |
+| `words.py` | How text is cut into words in any script, and each language's words for a rating or a count |
 | `search.py` | Which backend a search is asked through, one row each, nothing else |
 | `sources.py` | What a trusted source is: domain, term, `site:` query, `covers` |
 | `providers.py` | What differs between Ollama, vLLM, a LiteLLM proxy and TensorRT-LLM, nothing else |
@@ -304,9 +305,22 @@ where HTTP, threads, env reads and files may go; ADR-0047), listed in
   bounds and currency read only `Product.price`; `payment.offer_for` picks the
   offer matching the headline price and currency; `Product.offers_label` writes
   the spread.
+- **Text is cut into words one way, in any script** (ADR-0106):
+  `words.words_of` folds case, compatibility forms, other scripts' digits and the
+  accents a writer may drop, keeps combining marks on their letter, and reads a run
+  of a script without spaces (Chinese, Japanese, Hangul, Thai...) as its pairs of
+  letters. Grounding, merging, quotes and `dedup_key` (`words.spelled`) all use it;
+  nothing compares names by `str.lower` or `[a-z]`. A rating's and a count's words
+  per language are `words.py`'s (`STARS`, `RATED`, `OUT_OF`, `REVIEWS`, `COUNTED`),
+  read by `verification`, `fetch` and `bounds`; a stock, condition or verdict's are
+  `models`'. A new language is words in those lists, its headlines in
+  `extraction._ROUNDUP`, its bounds in `bounds`, and a page in
+  `tests/test_languages.py`; no word may be English for something else ("note").
+  Where a language has no words, its names and prices still ground.
 - **`GENERIC_WORDS` is shared and pulls two ways** (ADR-0008):
-  `verification.py` imports it, `NAME_TOKENS` and `SUPERLATIVES` from
-  `extraction.py`. A new word merges more names *and* makes `mentions_name`
+  `verification.py` imports it and `SUPERLATIVES` from `extraction.py`, as folded
+  words; beside English it holds other languages' colours and joins, never a
+  single letter. A new word merges more names *and* makes `mentions_name`
   (realness, links, quotes) stricter at its 0.6 coverage bar. Compare token to
   token, never substring; add only words that identify nothing ("wireless",
   "black"). Beside the bar, every word of a name with a digit in it must be on the
@@ -326,14 +340,18 @@ where HTTP, threads, env reads and files may go; ADR-0047), listed in
   `Constraints`, is `None` outside it (ADR-0043). `score_product` answers
   `ScoreParts`, `neutral` naming assumed criteria (ADR-0041); runs report
   `RankingWeights.fractions` (ADR-0045).
-- **A currency is added in `money.py` only** (ADR-0054); `money.code_for` settles
-  spellings. `SIGNS`, `WORDS`, `SCANNED_CODES` derive from the one table, read
+- **A currency is added in `money.py` only** (ADR-0054), in the spellings its
+  shops print ("円", "₽", "рублей", ADR-0106); `money.code_for` settles spellings.
+  `plain_figures` reads every script's digits, compatibility forms and lakh
+  grouping; a currency word in a script without spaces ends anywhere
+  (`money.WORD_END`). `SIGNS`, `WORDS`, `SCANNED_CODES` derive from the one table, read
   either side of the figure; words case-fold, codes read as written ("Try" isn't
-  TRY). The exemptions `UNPLACEABLE` (`¥`) and `UNSCANNED` ("pounds") are tested
+  TRY). The exemptions `UNPLACEABLE` (`¥`, `元`, `kr`) and `UNSCANNED` ("pounds") are tested
   both ways.
 - **A bound written in the request is applied where the shopper sees it**
   (ADR-0094). `bounds.notice` reads "under $200", "at least 4 stars", "over 500
-  reviews" in plain Python, anchored on the unit, blind to the settings' ranges.
+  reviews", and the same in each language `words.py` reads ("unter 200 €",
+  "2万円以下", ADR-0106) in plain Python, anchored on the unit, blind to the settings' ranges.
   The CLI applies each whose flag was not given (`_apply_noticed_bounds`) and logs
   a line quoting the words and naming the flag; `GET /api/bounds` fills an empty
   box once, named beside the request. A given setting always wins.

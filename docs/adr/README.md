@@ -114,6 +114,7 @@ running on the shopper's own machine, and it cannot be trusted with judgement.
 | [0103](0103-name-each-action-by-its-major-tag.md) | Name each action by its major tag, and each image by its digest | Accepted |
 | [0104](0104-photograph-only-the-public-web.md) | Photograph only the public web, as fetching reads it | Accepted |
 | [0105](0105-install-only-the-headless-shell-for-the-browser-job.md) | Install only the headless shell for the browser job | Accepted |
+| [0106](0106-read-a-request-and-its-pages-in-any-language.md) | Read a request and its pages in any language | Accepted |
 
 ADR-0002 onwards are retrospective: they record decisions that were already in
 the code when the log was started, so their dates are when they were written
