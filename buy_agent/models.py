@@ -11,13 +11,13 @@ from typing import TYPE_CHECKING, Annotated, Literal, TypeAlias, cast, get_args
 from pydantic import BaseModel, Field
 
 from buy_agent.money import amount_label, code_for
+from buy_agent.words import spelled
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 _UNKNOWN_NUMBER = -1.0
 _WHITESPACE = re.compile(r"\s+")
-_PUNCTUATION = re.compile(r"[^\w\s]")
 
 MAX_OPINIONS = 3
 
@@ -34,19 +34,83 @@ Limit: TypeAlias = Literal["max_price", "min_rating", "min_reviews"]
 
 #: How a page prints each standing: what grounding looks for and ``fetch`` keeps. "New"
 #: and "used" alone are everywhere ("new for 2026", "used it daily"), so each needs the
-#: words that make it a listing's condition.
+#: words that make it a listing's condition -- in every language ``words`` reads figures
+#: in (ADR-0106), each phrase refusing the negation its language puts before it
+#: ("nicht auf Lager", "нет в наличии") or after it ("在庫ありません").
 STANDING_PHRASES: dict[str, str] = {
-    "in stock": r"(?<!not )(?<!no longer )\bin[-\s]stock\b|\bavailable\s+now\b",
-    "out of stock": (
-        r"\bout[-\s]of[-\s]stock\b|\bsold[-\s]out\b|\bcurrently\s+unavailable\b"
-        r"|\bnot\s+in\s+stock\b|\bno\s+longer\s+available\b|\bdiscontinued\b"
+    "in stock": "|".join(
+        (
+            r"(?<!not )(?<!no longer )\bin[-\s]stock\b|\bavailable\s+now\b",
+            r"(?<!nicht )\bauf\s+lager\b|(?<!nicht )\bvorrätig\b|\bsofort\s+lieferbar\b",
+            r"(?<!pas )(?<!plus )(?<!no hay )\ben\s+stock\b|\ben\s+existencias?\b",
+            r"\bdisponibilità\s+immediata\b|(?<!sem )\bem\s+estoque\b",
+            r"(?<!niet )\bop\s+voorraad\b",
+            r"(?<!brak )(?<!nie ma )\b(?:na\s+stanie|w\s+magazynie)\b",
+            r"(?<!není )\bskladem\b",
+            r"(?<!ej )(?<!inte )\bi\s+lager\b|(?<!ikke )\bp[åa]\s+lager\b",
+            r"(?<!нет )\bв\s+наличии\b|(?<!немає )\bв\s+наявності\b",
+            r"\bstokta\s+(?:var|mevcut)\b",
+            r"在庫あり(?!ませ)|在庫有り|(?<![没無无])有货|(?<![没無无])有貨|(?<![無无])现货|(?<![無无])現貨",
+            r"재고\s*있음",
+        )
     ),
-    "new": r"\bbrand[-\s]new\b|\bcondition:?\s+new\b|\bnew\s+condition\b|\bfactory[-\s]sealed\b",
-    "used": (
-        r"\bpre[-\s]?owned\b|\bsecond[-\s]?hand\b|\bcondition:?\s+used\b|\bused\s+condition\b"
-        r"|\bused\s*[-(:]\s*(?:like\s+new|very\s+good|good|acceptable)\b"
+    "out of stock": "|".join(
+        (
+            r"\bout[-\s]of[-\s]stock\b|\bsold[-\s]out\b|\bcurrently\s+unavailable\b"
+            r"|\bnot\s+in\s+stock\b|\bno\s+longer\s+available\b|\bdiscontinued\b",
+            r"\bnicht\s+(?:auf\s+lager|vorrätig|lieferbar|verfügbar)\b|\bausverkauft\b",
+            r"\b(?:pas|plus)\s+en\s+stock\b|\brupture\s+de\s+stock\b|\bépuisée?s?\b",
+            r"\bagotad[oa]s?\b|\bsin\s+(?:stock|existencias)\b|\besaurit[oa]\b",
+            r"\besgotad[oa]s?\b|\bsem\s+estoque\b",
+            r"\bniet\s+op\s+voorraad\b|\buitverkocht\b",
+            r"\bniedostępn[yae]\b|\bbrak\s+(?:na\s+stanie|w\s+magazynie|towaru)\b",
+            r"\bwyprzedan[yae]\b|\bnení\s+skladem\b|\bvyprodáno\b",
+            r"\b(?:ej|inte)\s+i\s+lager\b|\bslutsåld\b|\bikke\s+p[åa]\s+lager\b",
+            r"\budsolgt\b|\butsolgt\b",
+            r"\bнет\s+в\s+наличии\b|\bнемає\s+в\s+наявності\b|\bstokta\s+yok\b|\btükendi\b",
+            r"在庫切れ|在庫なし|在庫ありません|売り切れ|品切れ|缺货|缺貨|售罄|无货|無貨|已售完",
+            r"품절|재고\s*없음",
+        )
     ),
-    "refurbished": r"\brefurbished\b|\brenewed\b|\breconditioned\b",
+    "new": "|".join(
+        (
+            r"\bbrand[-\s]new\b|\bcondition:?\s+new\b|\bnew\s+condition\b"
+            r"|\bfactory[-\s]sealed\b",
+            r"\bzustand:?\s+neu\b|\bneuware\b|\bfabrikneu\b|\boriginalverpackt\b",
+            r"\bétat\s*:?\s*neuf\b|\bneuf\s+sous\s+blister\b",
+            r"\b(?:estado|condición)\s*:?\s*nuevo\b|\bnuevo\s+a\s+estrenar\b",
+            r"\b(?:condizioni|stato)\s*:?\s*nuovo\b|\b(?:estado|condição)\s*:?\s*novo\b",
+            r"\bstaat\s*:?\s*nieuw\b|\bstan\s*:?\s*nowy\b|\bfabrycznie\s+now[yae]\b",
+            r"\bstav\s*:?\s*nový\b|\bskick\s*:?\s*ny\b",
+            r"\bсостояние\s*:?\s*нов(?:ое|ый|ая)\b|\bстан\s*:?\s*нов(?:ий|е|а)\b",
+            r"\bsıfır\s+ürün\b",
+            r"新品(?!同様)|全新|새\s*상품|새\s*제품|미개봉",
+        )
+    ),
+    "used": "|".join(
+        (
+            r"\bpre[-\s]?owned\b|\bsecond[-\s]?hand\b|\bcondition:?\s+used\b"
+            r"|\bused\s+condition\b"
+            r"|\bused\s*[-(:]\s*(?:like\s+new|very\s+good|good|acceptable)\b",
+            r"\bzustand:?\s+gebraucht\b|\bgebrauchtware\b"
+            r"|\bgebraucht\s*[-(:]\s*(?:wie\s+neu|sehr\s+gut|gut|akzeptabel)\b",
+            r"\bd['’]occasion\b|\bde\s+segunda\s+mano\b|\bdi\s+seconda\s+mano\b",
+            r"\bde\s+segunda\s+mão\b|\bseminovo\b|\btweedehands\b",
+            r"\bz\s+drugiej\s+ręki\b|\bstan\s*:?\s*używany\b|\bbegagnad\b",
+            r"\bб/у\b|\bб/в\b|\bподержанн(?:ый|ая|ое|ые)\b|\bikinci\s+el\b",
+            r"中古|新品同様|二手|중고",
+        )
+    ),
+    "refurbished": "|".join(
+        (
+            r"\brefurbished\b|\brenewed\b|\breconditioned\b",
+            r"\bgeneralüberholt\b|\breconditionnée?s?\b|\breacondicionad[oa]s?\b",
+            r"\bricondizionat[oaie]\b|\brecondicionad[oa]s?\b|\bodnowion[yae]\b",
+            r"\bgereviseerd\b|\brepasovan[ýáé]\b|\bвосстановленн(?:ый|ая|ое|ые)\b",
+            r"\bвідновлен(?:ий|а|е|і)\b|\byenilenmiş\b",
+            r"整備済み|整備品|再生品|翻新|官翻|리퍼",
+        )
+    ),
 }
 
 #: How a page judges a product rather than prices it: the lines ``fetch`` keeps as
@@ -69,6 +133,46 @@ JUDGEMENT = re.compile(
     | \bworth\s+(?:it|the)\b
     | \bvalue\s+for\s+money\b
     | \b(?:highly\s+)?recommend(?:ed|s)?\b
+
+    # The same judgement in the other languages read (ADR-0106): pros and cons, a
+    # verdict, praise or a complaint, value for money, a recommendation.
+    | \b(?:vorteile|nachteile|fazit|testurteil|bequem\w*|unbequem\w*|beeindruckend\w*
+        |enttäuschend\w*|hervorragend\w*|ausgezeichnet\w*|empfehlenswert\w*|empfehlen
+        |preis[-\s]leistungs?[-\s]?verhältnis)\b
+    | \b(?:avantages|inconvénients|points\s+forts|points\s+faibles|notre\s+avis
+        |confortables?|inconfortables?|impressionnante?s?|décevante?s?|médiocres?
+        |rapport\s+qualité[-\s]prix|recommandée?s?|(?:je|nous)\s+recommandons
+        |je\s+recommande)\b
+    | \b(?:ventajas|desventajas|inconvenientes|veredicto|cómod[oa]s?|incómod[oa]s?
+        |impresionantes?|decepcionantes?|excelentes?|relación\s+calidad[-\s]precio
+        |recomendad[oa]s?|recomiendo|recomendamos)\b
+    | \b(?:pregi|difetti|verdetto|comod[oaie]|scomod[oaie]|impressionant[ei]
+        |deludent[ei]|eccellent[ei]|rapporto\s+qualità[-\s]prezzo|consigliat[oaie]
+        |consiglio)\b
+    | \b(?:vantagens|desvantagens|veredito|confortáve(?:l|is)|desconfortáve(?:l|is)
+        |decepcionantes?|custo[-\s]benefício|recomendo)\b
+    | \b(?:voordelen|nadelen|pluspunten|minpunten|oordeel|comfortabele?|oncomfortabele?
+        |indrukwekkende?|teleurstellende?|uitstekende?|aanrader|aanbevolen)\b
+    | \b(?:zalety|wady|werdykt|plusy|minusy|wygodn[eyaią]|niewygodn[eyaią]
+        |rozczarowując[eyaią]|świetn[eyaią]|doskonał[eyaią]|polecam|polecamy
+        |godn[ey]\s+polecenia|stosunek\s+jakości\s+do\s+ceny)\b
+    | \b(?:klady|zápory|výhody|nevýhody|pohodln[ýáé]|nepohodln[ýáé]|výborn[ýáé]
+        |skvěl[ýáé]|doporučuji|doporučujeme)\b
+    | \b(?:fördelar|nackdelar|omdöme|bekväma?|obekväma?|imponerande|utmärkta?
+        |rekommenderas|rekommenderar|prisvärda?|fordele|ulemper|fordeler|behagelige?
+        |ubehagelige?|imponerende|skuffende|fremragende|utmerket|anbefales|anbefaler)\b
+    | \b(?:достоинства|недостатки|плюсы|минусы|вердикт|удобн(?:ые|ый|ая|ое)
+        |неудобн(?:ые|ый|ая|ое)|отличн(?:ые|ый|ая|ое)|превосходн(?:ые|ый|ая|ое)
+        |разочаровывающ\w*|впечатляющ\w*|рекомендую|рекомендуем|советую)\b
+    | \b(?:переваги|недоліки|плюси|мінуси|зручн(?:і|ий|а|е)|незручн(?:і|ий|а|е)
+        |чудов(?:і|ий|а|е)|рекомендую|рекомендуємо)\b
+    | \b(?:artıları|eksileri|avantajları|dezavantajları|etkileyici|mükemmel|harika
+        |tavsiye\s+ederim|fiyat[-/\s]performans)\b
+    | メリット|デメリット|良い点|悪い点|気になる点|長所|短所|総評|快適|満足|不満|残念
+    | 素晴らしい|使いやすい|使いにくい|コスパ|おすすめ(?:です|します|できる)
+    | 优点|缺点|優點|缺點|值得买|值得買|性价比|性價比|舒适|舒適|失望|出色|满意|滿意
+    | 不满|不滿|好评|好評|差评|差評|推荐购买|推薦購買
+    | 장점|단점|총평|만족|불만|실망|편안|훌륭|가성비|추천합니다
     """,
     re.IGNORECASE | re.VERBOSE,
 )
@@ -76,11 +180,33 @@ JUDGEMENT = re.compile(
 _STANDING_SPELLINGS: dict[str, str] = {
     spelling: standing
     for standing, spellings in {
-        "in stock": "in stock|in-stock|instock|available",
-        "out of stock": "out of stock|out-of-stock|outofstock|sold out|unavailable|discontinued",
-        "new": "new|brand new",
-        "used": "used|pre-owned|preowned|second-hand|secondhand",
-        "refurbished": "refurbished|renewed|reconditioned",
+        # Beside English, the word a page in another language read prints (ADR-0106).
+        "in stock": (
+            "in stock|in-stock|instock|available|auf lager|vorrätig|en stock|disponible"
+            "|en existencia|disponibile|em estoque|disponível|op voorraad|na stanie"
+            "|dostępny|skladem|i lager|på lager|в наличии|в наявності|stokta var"
+            "|在庫あり|有货|有貨|现货|現貨|재고 있음"
+        ),
+        "out of stock": (
+            "out of stock|out-of-stock|outofstock|sold out|unavailable|discontinued"
+            "|nicht auf lager|nicht vorrätig|ausverkauft|rupture de stock|épuisé|agotado"
+            "|sin stock|esaurito|esgotado|uitverkocht|niet op voorraad|niedostępny"
+            "|brak na stanie|není skladem|vyprodáno|slutsåld|udsolgt|utsolgt"
+            "|нет в наличии|немає в наявності|stokta yok|tükendi"
+            "|在庫切れ|在庫なし|売り切れ|品切れ|缺货|缺貨|售罄|无货|無貨|품절|재고 없음"
+        ),
+        "new": "new|brand new|neu|neuf|nuevo|nuovo|novo|nieuw|nowy|nový|ny|новый|новий|yeni"
+        "|新品|全新|새상품|새 상품",
+        "used": (
+            "used|pre-owned|preowned|second-hand|secondhand|gebraucht|d'occasion|occasion"
+            "|usado|usato|gebruikt|tweedehands|używany|použitý|begagnad|б/у|б/в"
+            "|подержанный|вживаний|ikinci el|中古|二手|중고"
+        ),
+        "refurbished": (
+            "refurbished|renewed|reconditioned|generalüberholt|reconditionné"
+            "|reacondicionado|ricondizionato|recondicionado|gereviseerd|odnowiony"
+            "|repasovaný|восстановленный|відновлений|yenilenmiş|整備済み|整備品|翻新|리퍼"
+        ),
     }.items()
     for spelling in spellings.split("|")
 }
@@ -337,8 +463,9 @@ def nothing_recorded(_removal: Removal) -> None:
 
 
 def dedup_key(name: str) -> str:
-    """A name modulo case, punctuation and spacing; shared with the journal."""
-    return _WHITESPACE.sub(" ", _PUNCTUATION.sub(" ", name.lower())).strip()
+    """A name modulo case, punctuation, spacing and optional diacritics, in any script
+    (ADR-0106); shared with the journal."""
+    return spelled(name)
 
 
 def price_label(price: float | None, currency: str | None) -> str:

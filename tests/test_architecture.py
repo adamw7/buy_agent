@@ -66,7 +66,13 @@ _LAYERS: dict[str, tuple[str, ...]] = {
     ),
     "settings": ("config.py", "logging_setup.py", "version.py"),
     "domain": (
-        "models.py", "money.py", "sources.py", "bounds.py", "structured.py", "addresses.py"
+        "models.py",
+        "money.py",
+        "words.py",
+        "sources.py",
+        "bounds.py",
+        "structured.py",
+        "addresses.py",
     ),
 }
 
@@ -950,13 +956,31 @@ def test_a_bound_in_the_request_is_read_beside_the_money_and_nothing_else() -> N
     and each door applies what it found *where the shopper sees it*. ``bounds.py`` knows
     nothing of ``config.LIMITS``, so a figure the setting would refuse is dropped at the
     door rather than filled into a box the form would then mark. So it reaches
-    ``money.py``, for the marks that make a figure a budget, and nothing else of this
-    package: not the constraints that enforce a bound, and not the settings that bound
-    the setting."""
+    ``money.py``, for the marks that make a figure a budget, and ``words.py``, for the
+    words a rating or a count is written with in each language read (ADR-0106), and
+    nothing else of this package: not the constraints that enforce a bound, and not the
+    settings that bound the setting."""
     knows_nothing_of(
         only("bounds.py"),
-        every_module_but("bounds.py", "money.py"),
-        because="what the request asks for is read beside the money and nothing else",
+        every_module_but("bounds.py", "money.py", "words.py"),
+        because="what the request asks for is read beside the money and the words alone",
+    )
+
+
+def test_the_words_reach_only_the_money() -> None:
+    """ADR-0106: ``words.py`` is how every step cuts text into words and the words a
+    figure is printed with, so like ``money.py`` it sits at the bottom of the domain. It
+    reads figures as ``money.plain_figures`` does, so a page and a name agree on "1.299",
+    and nothing else of this package, installed or not."""
+    knows_nothing_of(
+        only("words.py"),
+        every_module_but("words.py", "money.py"),
+        because="the words every step reads by are read off nothing but the figures",
+    )
+    imports_none_of(
+        only("words.py"),
+        re.compile(rf"^(?:{'|'.join(third_party_imports())})\b"),
+        because="cutting text into words needs nothing installed",
     )
 
 

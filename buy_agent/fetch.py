@@ -17,8 +17,16 @@ from lxml import html as lxml_html
 from buy_agent.addresses import on_the_public_web
 from buy_agent.cache import PAGES, DiskCache, open_cache
 from buy_agent.models import JUDGEMENT, STANDING_PHRASES
-from buy_agent.money import SCANNED_CODES, SIGNS, WORDS
+from buy_agent.money import (
+    NO_BREAK_SPACES,
+    SCANNED_CODES,
+    SIGNS,
+    WORD_END,
+    WORDS,
+    plain_forms,
+)
 from buy_agent.structured import declared
+from buy_agent.words import COUNTED_AFTER, OUT_OF, RATED, STARS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -41,12 +49,13 @@ _PRICE = re.compile(
     r"[" + re.escape(SIGNS) + r"]\s?\d"
     r"|\d\s?[" + re.escape(SIGNS) + r"]"
     r"|\b(?:" + _CURRENCY + r")\b\s*\d"
-    r"|\d\s*(?:" + _CURRENCY + r")\b",
+    r"|\d\s*(?:" + _CURRENCY + r")" + WORD_END,
 )
-#: A hyphen counts as a space: "4.5-star" and "4.5 stars".
+#: A hyphen counts as a space: "4.5-star" and "4.5 stars". In every language ``words``
+#: reads figures in (ADR-0106): "4,5 von 5 Sternen", "5つ星のうち4.3", "1,234件のレビュー".
 _RATING = re.compile(
-    r"\d(?:\.\d)?(?:\s*(?:/\s*(?:5|10)\b|out of\s*(?:5|10)\b)|[\s-]*stars?\b)"
-    r"|\b(?:rated|rating)\b[^\d]{0,12}\d",
+    rf"\d(?:[.,]\d)?(?:\s*(?:/\s*(?:5|10)\b|{OUT_OF}\s*(?:5|10)\b)|[\s-]*{STARS})"
+    rf"|{RATED}[^\d]{{0,12}}\d|\d{COUNTED_AFTER}",
     re.IGNORECASE,
 )
 
@@ -57,7 +66,8 @@ _STANDING = re.compile("|".join(STANDING_PHRASES.values()), re.IGNORECASE)
 _DECLARATIONS = "//script[contains(translate(@type, 'LDJSON', 'ldjson'), 'ld+json')]"
 
 _SEGMENT_BREAK = re.compile(r"[\n\r]+")
-_WHITESPACE = re.compile(r"\s+")
+#: Any run of spaces, but a no-break one grouping a figure's thousands ("2\u202f310").
+_WHITESPACE = re.compile(rf"(?!(?<=\d)[{NO_BREAK_SPACES}]\d{{3}}(?!\d))\s+")
 
 _XML_DECLARATION = re.compile(r"^\s*<\?xml[^>]*\?>")
 
@@ -66,6 +76,15 @@ _MIN_SEGMENT = 4
 _MAX_SEGMENT = 300
 #: Keeps a bare "Pros" heading out.
 _MIN_OPINION = 25
+
+#: Characters Chinese, Japanese and Korean set two columns wide, each saying about what
+#: three letters of English do (a word of two of them, against five letters and a
+#: space): counted three times against a floor, so "降噪效果出色，佩戴舒适" is long
+#: enough to be an opinion (ADR-0106).
+_WIDE = re.compile(
+    "[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f"
+    "\uff00-\uff60\uffe0-\uffe6\U00020000-\U0003fffd]"
+)
 
 _PAGE_BUDGET = 1200
 _OPINION_BUDGET = 400
@@ -135,8 +154,11 @@ def html_to_text(markup: str) -> str:
 
 
 def condense(text: str, *, max_chars: int, opinion_chars: int = _OPINION_BUDGET) -> str:
-    """Keep the lines that quote a figure or pass judgement, and nothing else."""
-    segments = [_WHITESPACE.sub(" ", raw).strip() for raw in _SEGMENT_BREAK.split(text)]
+    """Keep the lines that quote a figure or pass judgement, and nothing else, each in
+    its plain compatibility forms: "￥44,000" is "¥44,000" (ADR-0106)."""
+    segments = [
+        _WHITESPACE.sub(" ", plain_forms(raw)).strip() for raw in _SEGMENT_BREAK.split(text)
+    ]
     segments = [segment for segment in segments if segment]
 
     taken: set[int] = set()
@@ -160,7 +182,9 @@ def condense(text: str, *, max_chars: int, opinion_chars: int = _OPINION_BUDGET)
             return True
 
         for index, segment in enumerate(segments):
-            if not (floor <= len(segment) <= _MAX_SEGMENT) or not matches(segment):
+            if not (floor <= _width(segment) and len(segment) <= _MAX_SEGMENT):
+                continue
+            if not matches(segment):
                 continue
             entry = (segments[index - 1] if index else "", segment)
             if entry in seen:
@@ -176,6 +200,11 @@ def condense(text: str, *, max_chars: int, opinion_chars: int = _OPINION_BUDGET)
     sweep(quotes_a_figure, floor=_MIN_SEGMENT, budget=max_chars)
     sweep(reads_like_an_opinion, floor=_MIN_OPINION, budget=opinion_chars)
     return "\n".join(segments[index] for index in sorted(taken))
+
+
+def _width(segment: str) -> int:
+    """How long ``segment`` reads, its wide characters counted three times."""
+    return len(segment) + 2 * len(_WIDE.findall(segment))
 
 
 def quotes_a_figure(segment: str) -> bool:

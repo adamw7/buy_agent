@@ -320,7 +320,7 @@ graph TB
 
     subgraph pipeline["Agent pipeline [Container: Python library]"]
         config("<b>AgentConfig</b><br/><i>[Component: config.py]</i><br/>Every setting of a run, its<br/>default and range, and what a<br/>region and a currency must<br/>look like, for both doors")
-        boundsc("<b>Noticed bounds</b><br/><i>[Component: bounds.py]</i><br/>Reads &quot;under $200&quot; out of<br/>the request in plain Python;<br/>applied at both doors,<br/>which say so")
+        boundsc("<b>Noticed bounds</b><br/><i>[Component: bounds.py]</i><br/>Reads &quot;under $200&quot; or<br/>&quot;2万円以下&quot; out of the request<br/>in plain Python;<br/>applied at both doors,<br/>which say so")
         agent("<b>BuyAgent</b><br/><i>[Component: agent.py]</i>")
         search("<b>Search</b><br/><i>[Component: search.py]</i>")
         fetch("<b>Fetch</b><br/><i>[Component: fetch.py]</i>")
@@ -387,6 +387,7 @@ graph TB
         fetch("<b>Fetch</b>")
         models("<b>Models</b><br/><i>[Component: models.py]</i><br/>ExtractedProduct (sentinels, for<br/>the LLM's schema) vs Product<br/>(None), the Offer each page<br/>priced it at, and the Removal a<br/>step hands over when it takes<br/>a candidate out")
         moneyc("<b>Money</b><br/><i>[Component: money.py]</i><br/>Every currency table: its<br/>spellings, what a page is<br/>scanned for, how an amount<br/>is written, its minor units")
+        wordsc("<b>Words</b><br/><i>[Component: words.py]</i><br/>How text is cut into words in<br/>any script, and the words a<br/>rating or a count of reviews<br/>is printed with, per language")
     end
     payment("<b>Payment</b><br/><i>[Component of Paying]</i>")
 
@@ -398,9 +399,14 @@ graph TB
     models -.->|"places the spelling<br/>a listing named"| moneyc
     fetch -.->|"scans for the spellings<br/>it can place"| moneyc
     payment -.->|"counts the cart in<br/>minor units"| moneyc
+    verification -.->|"names, quotes, ratings<br/>and counts, in any<br/>language"| wordsc
+    extraction -.->|"which names are<br/>the same product"| wordsc
+    fetch -.->|"which lines print<br/>a rating"| wordsc
+    models -.->|"the journal's key<br/>for a name"| wordsc
+    wordsc -.->|"reads figures<br/>as money does"| moneyc
 
     classDef component fill:#85bbf0,stroke:#4f86c0,color:#000
-    class extraction,verification,constraints,ranking,fetch,models,moneyc,payment component
+    class extraction,verification,constraints,ranking,fetch,models,moneyc,wordsc,payment component
     style pipeline fill:none,stroke:#8c8c8c,stroke-width:1px,stroke-dasharray:6 4
 ```
 
@@ -409,6 +415,11 @@ The six heuristics that take a whole candidate out (`clean_products`,
 drop and `Constraints.apply`) also call `record` with a `models.Removal`, whose sentence
 nothing downstream rewords; it defaults to `models.nothing_recorded`. Steps that
 only blank something record nothing (ADR-0055).
+
+Every step compares text through `words.words_of`, so a name, a page and a quote are
+cut into the same words whatever their script, and reads a rating or a count by the
+words `words.py` lists for each language it reads (ADR-0106). A page in a language it
+has no words for keeps its names and prices, which need none.
 
 ### Paying
 

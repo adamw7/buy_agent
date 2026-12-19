@@ -23,7 +23,7 @@ python -m pytest browser      # the build in Chromium; see below
 
 ## The unit suites
 
-2476 Python tests and 379 UI tests. Neither touches the network or a model
+2720 Python tests and 379 UI tests. Neither touches the network or a model
 server:
 
 - the model is faked through `BuyAgent(llm=...)`, a class with one `answer`
@@ -201,7 +201,7 @@ remove a whole product call `record` while the four that blank do not (ADR-0055)
 
 `tests/test_architecture.py` asserts the import graph with
 [ArchUnitPython](https://github.com/LukasNiessen/ArchUnitPython) (ADR-0047), in
-forty-five rules:
+forty-six rules:
 
 - no cycles, and no imports from `tests/`, `integration/`, `browser/`,
   `benchmark/`, `demo/` or `scripts/`;
@@ -230,7 +230,8 @@ forty-five rules:
   doors;
 - `chat.py` knows nothing of products, of the seams only `journal` names the
   domain, and `money.py` is a leaf;
-- `bounds.py` reaches only `money`;
+- `words.py` reaches only `money` (ADR-0106), and `bounds.py` only `money` and
+  `words`;
 - pipeline steps don't chain each other, read no env, files, clocks or
   randomness, never read the journal, and with `agent` declare no pydantic
   schema;
@@ -239,11 +240,11 @@ forty-five rules:
 
 Every rule uses `ignore_type_checking_imports=True`, since an import under
 `if TYPE_CHECKING:` never runs. A negated rule over nothing passes, so the helpers
-naming modules check each exists, and a forty-sixth test checks every module sits
+naming modules check each exists, and a forty-seventh test checks every module sits
 in exactly one layer. Edges inside a layer are skipped, which is why the two
 doors, the seams under the journal and the domain under `money.py` have rules of
 their own. Every rule also skips an edge onto `__init__.py`, which is how
-`from buy_agent import mandates` is drawn, so a forty-seventh test reads those
+`from buy_agent import mandates` is drawn, so a forty-eighth test reads those
 imports with `ast` and holds them to `_THROUGH_THE_PACKAGE`, each an edge the
 layer table names outright.
 
