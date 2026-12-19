@@ -190,8 +190,8 @@ Coverage cannot see rules that hold *between* files, so
 - every module logs under the package's name in deferred form, leaving stdout to
   the report.
 
-`tests/test_logging_contract.py` checks that the nine heuristics that take
-something away say how many at INFO and which at DEBUG, and that the five that
+`tests/test_logging_contract.py` checks that the ten heuristics that take
+something away say how many at INFO and which at DEBUG, and that the six that
 remove a whole product call `record` while the four that blank do not (ADR-0055).
 
 ### Architecture tests

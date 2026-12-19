@@ -171,7 +171,8 @@ the two steps small models are reliable at, and Python the rest.
 ```
 request -> refine query (LLM) -> search (once, or once per named source)
         -> fetch + condense pages -> extract products and opinions (LLM)
-        -> clean_products -> ground -> deduplicate -> shopper's bounds -> rank -> log top 3
+        -> clean_products -> the request's years -> ground -> deduplicate
+        -> shopper's bounds -> rank -> log top 3
 ```
 
 Three joints matter: `clean_products` before `ground`, so publisher suffixes
@@ -185,7 +186,7 @@ against the set it leaves (ADR-0043).
 | --- | --- |
 | `agent.py` | `BuyAgent.run()`: orchestrates the pipeline, translates model-server errors |
 | `chat.py` | The model seam: a prompt, a chain, an answer read back as its schema |
-| `extraction.py` | Both prompts and chains, name cleaning, deduplication |
+| `extraction.py` | Both prompts and chains, name cleaning, the request's years, deduplication |
 | `fetch.py` | Streams pages to a ceiling, keeps lines quoting a figure, a listing's standing or a judgement, tallies failures |
 | `structured.py` | A page's schema.org JSON-LD, written as lines a shop prints; no HTML, no I/O |
 | `cache.py` | What a run can reuse: page text and answers, nothing else |
@@ -339,11 +340,11 @@ where HTTP, threads, env reads and files may go; ADR-0047), listed in
   `_NOISY_LIBRARIES` are quiet until verbose, `_TRACE_LIBRARIES` even then;
   `tests/test_logging_setup.py` holds every client logger to one of the two.
 - **A heuristic that takes something away logs how many at INFO, which at DEBUG**
-  (`tests/test_logging_contract.py`): `clean_products`, `drop_ungrounded`,
-  `merge_variants`, `deduplicate`'s nameless drop and `Constraints.apply` (whole
-  products, each also `record`ing a `models.Removal`, the payload's `dropped`,
-  ADR-0055), and `verify_numbers`, `verify_standing`, `verify_opinions`,
-  `attribute_sources`.
+  (`tests/test_logging_contract.py`): `clean_products`, `drop_other_years`,
+  `drop_ungrounded`, `merge_variants`, `deduplicate`'s nameless drop and
+  `Constraints.apply` (whole products, each also `record`ing a `models.Removal`,
+  the payload's `dropped`, ADR-0055), and `verify_numbers`, `verify_standing`,
+  `verify_opinions`, `attribute_sources`.
 - **A run names its model and its time** (ADR-0084): `BuyAgent.run` names the
   model it opened (never one handed in) as `label` at `base_url`, logs each model
   call's time, and ends every returning run with one `Finished in` line, the
@@ -361,7 +362,10 @@ where HTTP, threads, env reads and files may go; ADR-0047), listed in
   "matched nothing"; the model is never retried. Every `search_web`/`enrich`
   stand-in takes `wait`, as every `BuyAgent` stand-in takes `checkpoint`.
 - **Model output is never trusted as judgement:** filtering, scoring and ordering
-  are Python's, and testable; `clean_products` drops headlines posing as products.
+  are Python's, and testable; `clean_products` drops headlines posing as products,
+  and `drop_other_years` a name giving only years the request does not (ADR-0102):
+  read only where a figure can be nothing else, so in doubt nothing is dropped, and
+  never through `bounds.py`, which stays the doors' alone.
 
 ### Failures
 

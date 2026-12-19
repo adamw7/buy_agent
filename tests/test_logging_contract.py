@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from buy_agent.constraints import Constraints
-from buy_agent.extraction import clean_products, deduplicate
+from buy_agent.extraction import clean_products, deduplicate, drop_other_years
 from buy_agent.models import Product, Removal, nothing_recorded
 from buy_agent.search import SearchResult
 from buy_agent.verification import (
@@ -51,12 +51,12 @@ class Heuristic:
     count: int
     casualty: str
     #: The name this step hands to the run's recorder, or ``None`` where it hands over
-    #: nothing: five of the eight remove a whole product and three only blank a field on
+    #: nothing: six of the ten remove a whole product and four only blank a field on
     #: one, which stays in the report and says so on its own card (ADR-0055).
     removal: str | None = None
 
 
-#: The nine, each driven over the one page above.
+#: The ten, each driven over the one page above.
 HEURISTICS = {
     "a headline reported as a product": Heuristic(
         drive=lambda record: clean_products(
@@ -127,6 +127,16 @@ HEURISTICS = {
         count=1,
         casualty="https://invented.example/xyz",
     ),
+    "a product of a year the request does not name": Heuristic(
+        drive=lambda record: drop_other_years(
+            [Product(name=REAL), Product(name="Sony WH-CH720N (2023)")],
+            "headphones from 2025",
+            record=record,
+        ),
+        count=1,
+        casualty="Sony WH-CH720N (2023)",
+        removal="Sony WH-CH720N (2023)",
+    ),
     "a product outside the shopper's bounds": Heuristic(
         drive=lambda record: Constraints(max_price=100.0).apply(
             [
@@ -148,7 +158,7 @@ CASES = pytest.mark.parametrize(
 
 def _where(removing: bool) -> pytest.MarkDecorator:
     """The cases that remove a whole product, or the ones that only blank a field --
-    a partition of the nine rather than a skip inside a test that has been handed the
+    a partition of the ten rather than a skip inside a test that has been handed the
     other half (ADR-0055)."""
     chosen = {
         name: case
@@ -158,7 +168,7 @@ def _where(removing: bool) -> pytest.MarkDecorator:
     return pytest.mark.parametrize("heuristic", chosen.values(), ids=list(chosen))
 
 
-#: The five that take a product out of the report, and the four that leave it in.
+#: The six that take a product out of the report, and the four that leave it in.
 REMOVES = _where(True)
 BLANKS = _where(False)
 

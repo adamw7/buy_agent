@@ -10,8 +10,10 @@ import pytest
 from buy_agent.extraction import (
     _MAX_NAME_LENGTH,
     clean_name,
+    _years_in,
     clean_products,
     deduplicate,
+    drop_other_years,
     format_results,
     looks_like_a_product,
     merge_variants,
@@ -449,3 +451,162 @@ def test_a_price_filled_in_by_a_merge_brings_its_standing_with_it() -> None:
         "out of stock",
         "used",
     )
+
+
+#: Years as names and requests write them, and the first and last each covers.
+_READ_AS_YEARS = {
+    "Campaign series book in 1944": [("1944", 1944, 1944)],
+    "The Kuban 1943": [("1943", 1943, 1943)],
+    "Normandy 1944: Allied landings and breakout": [("1944", 1944, 1944)],
+    "MacBook Air 13 (M3, 2024)": [("2024", 2024, 2024)],
+    "Italy 1943-45": [("1943-45", 1943, 1945)],
+    "Ardennes 1944–45": [("1944–45", 1944, 1945)],
+    "Berlin 1939 to 1945": [("1939 to 1945", 1939, 1945)],
+    "Normandy 1944 and 1945": [("1944 and 1945", 1944, 1945)],
+    "Season 2023/24": [("2023/24", 2023, 2024)],
+    "Phones 1998-02": [("1998-02", 1998, 2002)],
+    "The Cold War 1947-1991": [("1947-1991", 1947, 1991)],
+    "Waterloo 1815": [("1815", 1815, 1815)],
+    "Kursk 1943, then Bagration 1944": [("1943", 1943, 1943), ("1944", 1944, 1944)],
+    "Books on 1944.": [("1944", 1944, 1944)],
+    # Not a currency code but a word, read as written (ADR-0054).
+    "try 2024": [("2024", 2024, 2024)],
+}
+
+#: Four-digit figures that are money, measures, model numbers or no span of years.
+_NO_YEAR_IN = (
+    "laptop under 2000",
+    "laptop 2000 zł",
+    "laptop 2000 Zł",
+    "laptop 1999 USD",
+    "laptop USD 1999",
+    "laptop for about 1900",
+    "laptop do 2000",
+    "laptop 2000 or less",
+    "laptop 2000 max",
+    "under $1,500",
+    "under €1900",
+    "between 1500 and 2000",
+    "1500-2000",
+    "1800-2000",
+    "1944-12-06",
+    "1945-1944",
+    "2560 x 1600 monitor",
+    "1920x1080",
+    "1800 rpm washer",
+    "2000W kettle",
+    "2000 W kettle",
+    "2000 mAh",
+    "a 1900% gain",
+    "GTX 1660 laptop",
+    "RTX 2080",
+    "Philips Series 2200",
+    "Series 1900",
+    "Model 2024",
+    "No. 1944",
+    "Sony WH-1000XM5",
+    "Canon EOS 2000D",
+    "1,944 pages",
+    "19.44 inches",
+    "item #1944",
+    "path/1944",
+    "Hastings 1066",
+    "the year 2050",
+    "a book about 1944",
+)
+
+
+@pytest.mark.parametrize("text", list(_READ_AS_YEARS))
+def test_a_year_is_read_as_written_alone_or_as_a_span(text) -> None:
+    assert [tuple(years) for years in _years_in(text)] == _READ_AS_YEARS[text]
+
+
+@pytest.mark.parametrize("text", _NO_YEAR_IN)
+def test_a_figure_that_may_be_something_else_is_no_year(text) -> None:
+    """In doubt, no year: a request read for none drops nothing for one (ADR-0102)."""
+    assert _years_in(text) == []
+
+
+def test_a_name_naming_another_year_is_dropped_and_says_so() -> None:
+    removed: list[Removal] = []
+
+    kept = drop_other_years(
+        [Product(name="The Kuban 1943"), Product(name="Normandy 1944")],
+        "Campaign series book in 1944",
+        record=removed.append,
+    )
+
+    assert [product.name for product in kept] == ["Normandy 1944"]
+    assert removed == [
+        Removal(
+            name="The Kuban 1943", step="year", reason="Names 1943; your request names 1944."
+        )
+    ]
+
+
+def test_a_span_keeps_what_names_any_year_inside_it_either_way() -> None:
+    """"Italy 1943-45" covers 1944; a request for 1943 to 1945 covers "Normandy 1944"."""
+    assert [p.name for p in drop_other_years([Product(name="Italy 1943-45")], "1944")] == [
+        "Italy 1943-45"
+    ]
+    assert [
+        p.name for p in drop_other_years([Product(name="Normandy 1944")], "1943 to 1945")
+    ] == ["Normandy 1944"]
+    assert drop_other_years([Product(name="Berlin 1945")], "1943-44") == []
+
+
+def test_a_span_ending_on_the_year_asked_meets_it() -> None:
+    """Both ends count: the request's first year against the span's last, and back."""
+    assert drop_other_years([Product(name="Kursk 1942-43")], "1943")
+    assert drop_other_years([Product(name="Kursk 1943")], "1942-43")
+
+
+def test_a_name_naming_no_year_is_kept() -> None:
+    assert [p.name for p in drop_other_years([Product(name="Sony WH-1000XM5")], "2024")] == [
+        "Sony WH-1000XM5"
+    ]
+
+
+def test_a_request_naming_no_year_keeps_everything() -> None:
+    products = [Product(name="The Kuban 1943"), Product(name="Normandy 1944")]
+
+    assert drop_other_years(products, "laptop under 2000") == products
+
+
+def test_a_name_naming_the_year_among_others_is_kept() -> None:
+    kept = drop_other_years([Product(name="Normandy 1944 (2019 reprint)")], "Normandy 1944")
+
+    assert [product.name for product in kept] == ["Normandy 1944 (2019 reprint)"]
+
+
+def test_every_year_on_either_side_is_named_in_the_reason() -> None:
+    removed: list[Removal] = []
+
+    drop_other_years(
+        [Product(name="Kursk 1943, then Bagration 1944")],
+        "Berlin 1945, or Prague 1945-46",
+        record=removed.append,
+    )
+
+    assert [removal.reason for removal in removed] == [
+        "Names 1943 and 1944; your request names 1945 or 1945-46."
+    ]
+
+
+def test_dropping_another_year_counts_at_info_and_names_at_debug(caplog) -> None:
+    with caplog.at_level(logging.DEBUG, logger="buy_agent.extraction"):
+        drop_other_years(
+            [Product(name="The Kuban 1943"), Product(name="Normandy 1944")], "in 1944"
+        )
+
+    assert [(record.levelno, record.getMessage()) for record in caplog.records] == [
+        (logging.INFO, "Dropped 1 product(s) naming a year other than 1944"),
+        (logging.DEBUG, "Naming another year: 'The Kuban 1943'"),
+    ]
+
+
+def test_keeping_everything_says_nothing(caplog) -> None:
+    with caplog.at_level(logging.DEBUG, logger="buy_agent.extraction"):
+        drop_other_years([Product(name="Normandy 1944")], "in 1944")
+
+    assert caplog.records == []

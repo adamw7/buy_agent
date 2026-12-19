@@ -717,6 +717,10 @@ five-minute cap (ADR-0026). `tests/test_architecture.py` holds the import graph
 - **A cached page or answer is as current as its age**, up to a day by default.
 - **A named source is a domain, not an author.** `--source @mkbhd` keeps YouTube
   pages, including other people's.
+- **Only a year is held to the request.** A name giving only years the request
+  does not is dropped (ADR-0102); anything else the request asks for is the
+  model's to keep to. A bare figure in the request ("laptop 2000", with no
+  currency or "under") reads as a year, and the drops it causes are listed.
 - **Names are only as specific as the model makes them.** `lfm2.5` reported "Bose
   ANC" for a product the page named in full.
 - **A mixed-currency search scores most of itself on nothing**, since prices are
