@@ -9,11 +9,12 @@ import logging
 import secrets
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Any, TypeVar, cast, get_args
-from urllib.parse import urlparse
 
 from pydantic import ValidationError
 
+from buy_agent.addresses import public_page, stays_on_the_public_web
 from buy_agent.agent import (
     BuyAgent,
     Checkpoint,
@@ -53,7 +54,7 @@ from buy_agent.ranking import (
     rank_products,
     scale_of,
 )
-from buy_agent.screenshots import ScreenshotError
+from buy_agent.screenshots import Camera, Chromium, ScreenshotError
 from buy_agent.search import BACKENDS, SearchError, backend_options
 from buy_agent.sources import Source, format_sources, parse_sources
 from buy_agent.version import current
@@ -65,7 +66,6 @@ if TYPE_CHECKING:
     from buy_agent.journal import Change
     from buy_agent.models import RankedProduct
     from buy_agent.providers import InstalledModel
-    from buy_agent.screenshots import Camera
 
 logger = logging.getLogger(__name__)
 
@@ -475,25 +475,21 @@ def sources_payload(spec: str) -> dict[str, Any]:
     return {"sources": spec, "error": error}
 
 
+def public_camera() -> Camera:
+    """A camera whose pages reach only the public web, as fetching does (ADR-0104)."""
+    return Camera(launch=partial(Chromium, admits=stays_on_the_public_web))
+
+
 def screenshot(url: str, camera: Camera | None) -> bytes:
     """A JPEG of the page at ``url`` (ADR-0065); 502 if it cannot be taken."""
     if camera is None:
         raise ApiError("This server takes no screenshots.", 404)
-    if not _web_page(url):
-        raise ApiError(f"Not a web page to photograph: {url!r}")
+    if not public_page(url):
+        raise ApiError(f"Not a page on the public web to photograph: {url!r}")
     try:
         return camera.shoot(url)
     except ScreenshotError as exc:
         raise ApiError(str(exc), 502) from exc
-
-
-def _web_page(url: str) -> bool:
-    """Not a ``file:`` URL, which would show this machine's disk, nor an unparseable one."""
-    try:
-        parsed = urlparse(url)
-    except ValueError:
-        return False
-    return parsed.scheme in ("http", "https") and bool(parsed.hostname)
 
 
 def installed_models(

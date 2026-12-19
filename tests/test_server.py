@@ -1442,7 +1442,7 @@ def test_a_picture_asked_for_without_an_address_is_refused(tmp_path: Path) -> No
         status, answer = get(f"{base}/api/screenshot")
 
     assert status == 400
-    assert answer["error"] == "Not a web page to photograph: ''"
+    assert answer["error"] == "Not a page on the public web to photograph: ''"
     assert camera.asked == []
 
 
@@ -1455,10 +1455,10 @@ def test_a_server_with_no_camera_answers_in_json(server: str) -> None:
 
 @pytest.mark.parametrize(
     "address",
-    ["file:///etc/passwd", "http://[audiosite.example/xm5"],
-    ids=["file", "unclosed bracket"],
+    ["file:///etc/passwd", "http://[audiosite.example/xm5", "http://192.168.1.1/"],
+    ids=["file", "unclosed bracket", "the router"],
 )
-def test_a_picture_of_something_that_is_not_a_web_page_is_refused(
+def test_a_picture_of_something_not_a_page_on_the_public_web_is_refused(
     tmp_path: Path, address: str
 ) -> None:
     """An address that will not parse is no web page either, rather than a 500."""
@@ -1467,7 +1467,7 @@ def test_a_picture_of_something_that_is_not_a_web_page_is_refused(
         status, answer = get(screenshot_of(base, address))
 
     assert status == 400
-    assert "Not a web page" in answer["error"]
+    assert "Not a page on the public web" in answer["error"]
     assert camera.asked == []
 
 

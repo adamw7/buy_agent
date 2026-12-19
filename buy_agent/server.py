@@ -36,6 +36,7 @@ from buy_agent.api import (
     installed_models,
     parse_options,
     pay_now,
+    public_camera,
     rank_again,
     run_search,
     screenshot,
@@ -977,7 +978,8 @@ def create_server(
 
 def camera_for(host: str) -> Camera | None:
     """A camera for a loopback bind with Playwright installed, else None (ADR-0065):
-    bound publicly, it would photograph internal pages for anyone."""
+    bound publicly, it would photograph internal pages for anyone. Its pages reach only
+    the public web, as fetching does (ADR-0104)."""
     if not available():
         logger.info(
             "Cards will have no screenshot of their page: that needs Playwright. %s", INSTALL
@@ -990,7 +992,7 @@ def camera_for(host: str) -> Camera | None:
             host,
         )
         return None
-    return Camera()
+    return public_camera()
 
 
 def whole_number(limits: tuple[int, int]) -> Callable[[str], int]:
