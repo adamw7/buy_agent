@@ -29,8 +29,8 @@
       @if (product().seller) {
         <span class="pill">{{ product().seller }}</span>
       }
-      @if (host()) {
-        <span class="pill">{{ host() }}</span>
+      @if (site(); as shown) {
+        <span class="pill">{{ shown }}</span>
       }
     </div>
 

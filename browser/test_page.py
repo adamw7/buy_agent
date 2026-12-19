@@ -43,7 +43,12 @@ def test_a_search_streams_its_progress_and_its_products_onto_the_page(visit: Vis
     expect(cards).to_have_count(len(FOUND))
     ranked = [entry.product.name for entry in rank_products(FOUND)]
     assert cards.locator("h3").all_inner_texts() == ranked
-    expect(visit.page.get_by_role("log")).to_contain_text("Searching for wireless headphones")
+    # Folded once the run found something, a click from its lines.
+    log = visit.page.get_by_role("log", include_hidden=True)
+    expect(log).to_be_hidden()
+    visit.page.get_by_role("button", name="Show log").click()
+    expect(log).to_be_visible()
+    expect(log).to_contain_text("Searching for wireless headphones")
     assert visit.errors == []
 
 

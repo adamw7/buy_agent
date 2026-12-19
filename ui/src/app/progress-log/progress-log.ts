@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   viewChild,
 } from '@angular/core';
@@ -26,6 +27,13 @@ export class ProgressLog {
   readonly failure = input<string | null>(null);
   /** The reader ended the run themselves. */
   readonly stopped = input(false);
+  /** The run found products, which are what the reader came for. */
+  readonly found = input(false);
+
+  /** Whether the lines show: folded once a run finds something, so its results sit under
+   *  the form rather than a panel's height below it; the reader's to open after that. A
+   *  run that found nothing keeps them, as they are what says which step left nothing. */
+  protected readonly open = linkedSignal(() => !this.found());
 
   /** A failed or stopped run leaves a log worth keeping. */
   protected readonly keepable = computed(() => this.failure() !== null || this.stopped());
@@ -69,6 +77,10 @@ export class ProgressLog {
         element.scrollTop = element.scrollHeight;
       }
     });
+  }
+
+  protected toggle(): void {
+    this.open.update((open) => !open);
   }
 
   protected follow(event: Event): void {

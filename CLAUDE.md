@@ -532,6 +532,7 @@ Reasons are in `ui/README.md`. These must hold:
 - A card shows Python's `placement_note` beside the score where the score did not
   decide its place (ADR-0097).
 - `progress-log` is presentation; Download log only for failed or stopped runs.
+  Its lines fold (hidden, not removed) once a run found something, behind Show log.
   `App.reveal`/`showResults` scroll results into view (`nearest`), never to a
   failure naming a field.
 - `dropped` (ADR-0055) and `changes`/`compared_with` (ADR-0060) are grouped and

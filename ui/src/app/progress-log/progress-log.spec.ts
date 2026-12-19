@@ -115,6 +115,54 @@ describe('ProgressLog', () => {
     expect((await render(LINES)).querySelector('.log')!.classList).not.toContain('running');
   });
 
+  it('folds once the run has found something, leaving the results under the form', async () => {
+    /* A real run logs dozens of lines into a 260px panel, which stayed open over the
+       results it had finished finding; on a phone it filled the screen. */
+    const fixture = TestBed.createComponent(ProgressLog);
+    fixture.componentRef.setInput('lines', LINES);
+    fixture.componentRef.setInput('found', true);
+    await fixture.whenStable();
+    const log = fixture.nativeElement as HTMLElement;
+    const lines = log.querySelector<HTMLElement>('[role="log"]')!;
+    const toggle = log.querySelector<HTMLButtonElement>('.toggle')!;
+
+    expect(lines.hidden).toBe(true);
+    expect(log.querySelector('.log')!.classList).toContain('folded');
+    // Still counted, so the fold says what is in it.
+    expect(log.querySelector('.pill')!.textContent).toContain('2 lines');
+    expect(toggle.textContent).toContain('Show log');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-controls')).toBe(lines.id);
+
+    toggle.click();
+    await fixture.whenStable();
+    expect(lines.hidden).toBe(false);
+    expect(toggle.textContent).toContain('Hide log');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(await accessibilityProblems(log)).toEqual([]);
+
+    // Opened is the reader's: the same run's results coming back re-sorted leave it.
+    fixture.componentRef.setInput('found', true);
+    await fixture.whenStable();
+    expect(lines.hidden).toBe(false);
+
+    // The next run starts open again, and folds again once it finds something.
+    fixture.componentRef.setInput('found', false);
+    await fixture.whenStable();
+    expect(lines.hidden).toBe(false);
+    expect(log.querySelector('.toggle')).toBeNull();
+    fixture.componentRef.setInput('found', true);
+    await fixture.whenStable();
+    expect(lines.hidden).toBe(true);
+  });
+
+  it('stays open, with nothing to fold it, where the run found nothing', async () => {
+    /* Its lines are what say which step left nothing. */
+    const log = await render(LINES);
+    expect(log.querySelector<HTMLElement>('[role="log"]')!.hidden).toBe(false);
+    expect(log.querySelector('.toggle')).toBeNull();
+  });
+
   it('counts the lines once the run is over', async () => {
     expect((await render(LINES)).querySelector('.pill')!.textContent).toContain('2 lines');
   });

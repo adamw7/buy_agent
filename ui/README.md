@@ -49,6 +49,14 @@ height it will grow to, since with Settings open the form alone fills a laptop
 screen. A failure's banner is scrolled to; a refusal is not, because the form
 marks and opens the box it names.
 
+Once a run finds something (`found`), the lines fold under the header, which still
+counts them, behind a **Show log** button (`aria-expanded`): a real run logs dozens
+of lines, and the open panel kept the results a panel's height below the form, a
+whole screen on a phone. They are hidden, not removed, so the reader's place
+survives the fold, and opening them is the reader's until the next run, which a
+re-sort is not. A run that found nothing, failed or was stopped keeps them open,
+since they say which step left nothing.
+
 **Download log** is offered only for a failed or stopped run, which leave nothing
 else on the page; `transcript()` adds the failure message and whole logger names.
 `elapsed()` counts the wait once a second (`8s`, `2m 14s`), since extraction logs
@@ -80,6 +88,10 @@ test holds every stylesheet to, since jsdom measures no contrast.
 Receipts belong to the product, not its rank: a re-sort renumbers from 1
 ([ADR-0035](../docs/adr/0035-re-sort-a-finished-run-without-running-it-again.md)),
 so `App.receipts` and both loops are keyed by name.
+
+The site of the page it links to is a chip of its own, unless the seller chip
+already reads the same (case and `www.` aside): a shop printed as its own address
+was the same chip twice.
 
 Under the figures it opens onto what each page priced it at, Python's
 `offers_label` and each offer's `price_label`, each linking its page
