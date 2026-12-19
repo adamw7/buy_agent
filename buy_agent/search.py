@@ -6,6 +6,7 @@ import logging
 import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 import httpx
 from ddgs import DDGS
@@ -21,6 +22,8 @@ logger = logging.getLogger(__name__)
 _NO_RESULTS = "No results found."
 _RETRY_WAIT = 2.0
 _TIMEOUT = 10.0
+#: What a hit's address may be written in to be read and linked.
+_WEB_SCHEMES = frozenset({"http", "https"})
 #: Brave refuses a larger ``count`` rather than answering fewer.
 _BRAVE_MAX_COUNT = 20
 #: The ``country`` and ``search_lang`` values Brave takes, as its own MCP server lists
@@ -234,12 +237,28 @@ def _results(entries: Any, *, url_key: str, text_key: str, limit: int) -> list[S
         SearchResult(
             # ``or ""``: a JSON ``null`` would otherwise become "None".
             title=str(entry.get("title") or ""),
-            url=str(entry.get(url_key) or ""),
+            url=_address(str(entry.get(url_key) or "")),
             snippet=str(entry.get(text_key) or ""),
         )
         for entry in rows[:limit]
         if isinstance(entry, dict)
     ]
+
+
+def _address(written: str) -> str:
+    """``written`` where it is a whole web address, else "": a link an engine wrote
+    relative to itself (Brave's ``/go/v1/...``, through ``ddgs``) leads nowhere off its
+    page, and would be fetched as no address and linked as a broken one. The hit keeps
+    its title and snippet."""
+    try:
+        parts = urlsplit(written)
+    except ValueError:
+        parts = None
+    if parts is not None and parts.scheme in _WEB_SCHEMES and parts.hostname:
+        return written
+    if written:
+        logger.debug("No address to read in %r", written)
+    return ""
 
 
 DDG = Backend(
@@ -327,4 +346,10 @@ def search_web(
             wait(_RETRY_WAIT)
         else:
             logger.info("Search returned %d results", len(results))
+            if unread := sum(not result.url for result in results):
+                # Else the run reads nothing and only the fetch count says so.
+                logger.info(
+                    "%d of them came with no address to read, so only their snippets are",
+                    unread,
+                )
             return results
