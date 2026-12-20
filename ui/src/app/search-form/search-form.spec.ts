@@ -1223,7 +1223,7 @@ describe('SearchForm', () => {
 
     expect(element('select[name="model"]')).toBeNull();
     expect(element<HTMLInputElement>('input[name="model"]').value).toBe('llama3.2');
-    expect(element('.field small')!.textContent).toContain('Ollama listed nothing');
+    expect(element('input[name="model"] ~ small')!.textContent).toContain('Ollama listed nothing');
   });
 
   it('says a server that could not be reached was not asked, rather than empty', async () => {
@@ -1234,7 +1234,7 @@ describe('SearchForm', () => {
     await fixture.whenStable();
 
     expect(element('select[name="model"]')).toBeNull();
-    const said = element('.field small')!.textContent;
+    const said = element('input[name="model"] ~ small')!.textContent;
     expect(said).toContain('Ollama could not be reached');
     expect(said).not.toContain('listed nothing');
   });
@@ -2181,6 +2181,40 @@ describe('SearchForm, paying', () => {
 
     expect(at('input[name="spend_limit"]')).toBeGreaterThan(at('input[name="pay"]'));
     expect(at('input[name="spend_limit"]')).toBeGreaterThan(at('input[name="merchantUrl"]'));
+  });
+
+  it('draws each setting under its group, the shopper’s own first', async () => {
+    /* Twenty-odd boxes in one grid put the price limit below the context window. */
+    await tick('pay', true);
+    const groups = [...fixture.nativeElement.querySelectorAll('fieldset.group')] as HTMLElement[];
+    const under = (name: string) =>
+      groups
+        .find((group) => group.querySelector(`[name="${name}"]`))
+        ?.querySelector('legend')
+        ?.textContent?.trim();
+
+    expect(groups.map((group) => group.querySelector('legend')!.textContent!.trim())).toEqual([
+      'Limits and order',
+      'Where to search',
+      'The model',
+      'What is kept',
+      'Paying',
+    ]);
+    for (const name of ['max_price', 'min_rating', 'min_reviews', 'alert_below', 'sortBy']) {
+      expect(under(name)).toBe('Limits and order');
+    }
+    for (const name of ['sources', 'region', 'backend', 'fetch']) {
+      expect(under(name)).toBe('Where to search');
+    }
+    for (const name of ['model', 'baseUrl', 'temperature', 'num_ctx', 'thinking', 'cpu_only']) {
+      expect(under(name)).toBe('The model');
+    }
+    for (const name of ['cache_ttl', 'journal']) {
+      expect(under(name)).toBe('What is kept');
+    }
+    for (const name of ['pay', 'rail', 'merchantUrl', 'spend_limit']) {
+      expect(under(name)).toBe('Paying');
+    }
   });
 
   it('holds the spend limit to the range the server shipped', async () => {

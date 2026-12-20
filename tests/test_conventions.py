@@ -20,7 +20,7 @@ from typing import get_args
 
 import pytest
 
-from buy_agent.__main__ import build_parser
+from buy_agent.__main__ import SECTIONS, build_parser
 from buy_agent.__main__ import main as cli_main
 from buy_agent.agent import BuyAgent, ModelCall, PageRead, RunDetails
 from buy_agent.api import (
@@ -394,6 +394,14 @@ def test_the_form_takes_its_bounds_from_the_server_rather_than_the_markup() -> N
     written = re.findall(r'\b(?:min|max)="[^"]*"', _FORM_HTML.read_text(encoding="utf-8"))
 
     assert written == [], "bind these from the limits the server ships"
+
+
+def test_the_form_groups_its_settings_as_the_help_does() -> None:
+    """The Settings panel and ``--help`` title their groups alike, in one order, so a
+    setting found at one door is found under the same heading at the other."""
+    legends = re.findall(r"<legend>([^<]*)</legend>", _FORM_HTML.read_text(encoding="utf-8"))
+
+    assert legends == [title for title, _ in SECTIONS]
 
 
 def test_every_key_a_refusal_can_name_is_one_the_form_sends() -> None:

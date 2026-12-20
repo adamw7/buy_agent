@@ -72,11 +72,37 @@ summary .flagged {
   font-weight: 500;
 }
 
+/* A titled group of settings, ruled off from the one above; no frame round each. */
+.group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.group + .group {
+  margin-top: 20px;
+}
+
+/* The rule is the legend's: a fieldset draws its legend across its own border. */
+legend {
+  width: 100%;
+  padding: 16px 0 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.group + .group > legend {
+  border-top: 1px solid var(--border);
+}
+
+/* Filled, not fitted: a group of two keeps the columns of a group of three. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 14px;
-  padding-top: 16px;
+  padding-top: 12px;
 }
 
 /* A list of sites takes the whole row. */

@@ -52,6 +52,25 @@ PAYMENT_FAILED = 4
 #: ``--alert-below`` was given and nothing was at or under it (ADR-0080).
 ABOVE_ALERT = 5
 
+#: The settings' groups in ``--help``, each a title and its flags' ``dest``s, in the
+#: order the form's Settings panel draws them under the same titles: what a shopper
+#: sets most comes first, the model's tuning after.
+SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "Limits and order",
+        ("max_price", "min_rating", "min_reviews", "alert_below", "results", "top",
+         "currency", "sort_by"),
+    ),
+    ("Where to search", ("source", "region", "backend", "fetch")),
+    (
+        "The model",
+        ("provider", "model", "base_url", "temperature", "num_ctx", "model_timeout",
+         "think", "cpu_only"),
+    ),
+    ("What is kept", ("cache_ttl", "journal", "compare")),
+    ("Paying", ("pay", "rail", "merchant_url", "spend_limit")),
+)
+
 #: The paying flags, and how each tells a typed value from the default.
 _PAYING_FLAGS: tuple[tuple[str, str, Callable[[Any], bool]], ...] = (
     ("--rail", "rail", lambda value: value != DEFAULT_RAIL),
@@ -287,23 +306,37 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add = parser.add_argument
     add("request", help="What you want to buy, in plain words.")
-    for option in OPTIONS:
-        add(f"--{option.key.replace('_', '-')}", **_flag_for(option, _written()[option.key]))
-    add("--sort-by", choices=get_args(SortBy), default="score",
-        help="Order: "
-             + ", ".join(f"{name} for {phrase}" for name, phrase in ORDERINGS.items())
-             + " (default: score, a blend of rating, reviews and price).")
-    # ``--source ""`` is a mistake here, not "unset".
-    add("--source", action="append", metavar="SITE", type=_flag(_source),
-        help="Search only this site (rtings.com), section (rtings.com/headphones) or "
-             "YouTube handle (@mkbhd); repeat for several.")
-    add("--compare", action="store_true",
-        help="Say what is cheaper, dearer, new or gone since the last run of this "
-             "search with the same settings.")
     add("--json", type=_json_file, metavar="FILE",
         help="Also write all results, not only the top ones, to this JSON file.")
     add("-v", "--verbose", action="store_true", help="Debug logging.")
     add("--version", action="version", version=f"%(prog)s {current().label}")
+    flags = {
+        option.key: _flag_for(option, _written()[option.key]) for option in OPTIONS
+    }
+    flags["sort_by"] = {
+        "choices": get_args(SortBy),
+        "default": "score",
+        "help": "Order: "
+        + ", ".join(f"{name} for {phrase}" for name, phrase in ORDERINGS.items())
+        + " (default: score, a blend of rating, reviews and price).",
+    }
+    # ``--source ""`` is a mistake here, not "unset".
+    flags["source"] = {
+        "action": "append",
+        "metavar": "SITE",
+        "type": _flag(_source),
+        "help": "Search only this site (rtings.com), section (rtings.com/headphones) or "
+        "YouTube handle (@mkbhd); repeat for several.",
+    }
+    flags["compare"] = {
+        "action": "store_true",
+        "help": "Say what is cheaper, dearer, new or gone since the last run of this "
+        "search with the same settings.",
+    }
+    for title, dests in SECTIONS:
+        group = parser.add_argument_group(title)
+        for dest in dests:
+            group.add_argument(f"--{dest.replace('_', '-')}", **flags.pop(dest))
     return parser
 
 

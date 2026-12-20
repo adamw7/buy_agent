@@ -10,8 +10,9 @@ from pathlib import Path
 import pytest
 
 import buy_agent.__main__ as main_module
-from buy_agent.__main__ import ABOVE_ALERT, NOTHING_FOUND, build_parser, main
+from buy_agent.__main__ import ABOVE_ALERT, NOTHING_FOUND, SECTIONS, build_parser, main
 from buy_agent.agent import ModelUnavailableError
+from buy_agent.api import OPTIONS
 from buy_agent.config import AgentConfig
 from buy_agent.models import Product
 from buy_agent.providers import PROVIDERS, VLLM
@@ -108,6 +109,27 @@ def test_the_help_names_every_exit_code(fake_agent) -> None:
 
     for code in ("0", "1", "2", str(NOTHING_FOUND), str(ABOVE_ALERT), "130"):
         assert f"  {code}  " in help_text, code
+
+
+def test_every_setting_is_in_one_group_of_the_help() -> None:
+    """Thirty flags in one list hide the four a shopper wants; each setting, and each
+    flag beside the rows, is drawn once, under its group's title."""
+    grouped = [dest for _, dests in SECTIONS for dest in dests]
+
+    assert len(grouped) == len(set(grouped)), "a flag is in two groups"
+    assert set(grouped) == {option.key for option in OPTIONS} | {"sort_by", "source", "compare"}
+
+
+def test_the_help_draws_each_group_under_its_title() -> None:
+    help_text = build_parser().format_help()
+    titles = [title for title, _ in SECTIONS]
+
+    at = [help_text.index(f"\n{title}:\n") for title in titles]
+    assert at == sorted(at), "the groups are drawn in SECTIONS' order"
+    for (title, dests), start, end in zip(SECTIONS, at, [*at[1:], len(help_text)], strict=True):
+        for dest in dests:
+            line = help_text.index(f"\n  --{dest.replace('_', '-')}")
+            assert start < line < end, f"--{dest} is not under {title}"
 
 
 @pytest.mark.parametrize(
