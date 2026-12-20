@@ -24,6 +24,9 @@ import { filename, saveText } from '../save';
 export class ProgressLog {
   readonly lines = input.required<LogLine[]>();
   readonly running = input(false);
+  /** The step under way, in Python's words (ADR-0109): the one thing said while a step
+   *  as long as extraction logs nothing. */
+  readonly doing = input<string | null>(null);
   readonly failure = input<string | null>(null);
   /** The reader ended the run themselves. */
   readonly stopped = input(false);

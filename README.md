@@ -481,8 +481,8 @@ pictures: one on the network would photograph a router's page for anyone
 
 ### The API
 
-`GET /api/search/stream` relays a run's log lines as Server-Sent Events, ending on
-`result` or `failure`; `POST /api/search` is the same run as one JSON reply:
+`GET /api/search/stream` relays a run's log lines as Server-Sent Events, with a
+`step` event as each step starts, ending on `result` or `failure`; `POST /api/search` is the same run as one JSON reply:
 
 ```powershell
 curl -X POST http://127.0.0.1:8000/api/search `

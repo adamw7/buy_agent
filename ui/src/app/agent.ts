@@ -45,7 +45,7 @@ export class AgentService {
     return this.http.post<{ receipt: Receipt }>('/api/pay', options);
   }
 
-  /** Run a search: log lines as they happen, then a `result` or a `failure`. */
+  /** Run a search: log lines and steps as they happen, then a `result` or a `failure`. */
   search(options: SearchOptions): Observable<SearchEvent> {
     return new Observable<SearchEvent>((subscriber) => {
       const source = new EventSource(`/api/search/stream?${toQuery(options)}`);
@@ -60,6 +60,10 @@ export class AgentService {
 
       source.addEventListener('log', (event) => {
         subscriber.next({ kind: 'log', line: JSON.parse(event.data) });
+      });
+
+      source.addEventListener('step', (event) => {
+        subscriber.next({ kind: 'step', step: JSON.parse(event.data) });
       });
 
       source.addEventListener('result', (event) => {

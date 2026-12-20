@@ -22,6 +22,7 @@ import pytest
 
 import benchmark.server as server_module
 from buy_agent.agent import ModelUnavailableError
+from buy_agent.agent import DOING
 from buy_agent.api import ApiError
 from buy_agent.server import _SECURITY_HEADERS
 from benchmark.board import Board
@@ -32,7 +33,6 @@ from benchmark.scoring import METRICS
 from benchmark.server import (
     DEFAULT_HOST,
     DEFAULT_PORT,
-    DOING,
     WEB_DIR,
     Bench,
     Job,

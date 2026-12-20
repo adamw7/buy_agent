@@ -113,6 +113,11 @@ main {
   gap: 12px;
 }
 
+/* Shut, its content still takes a place in the column, and the gap before it. */
+.also:not([open]) {
+  gap: 0;
+}
+
 .also summary {
   color: var(--text-dim);
   cursor: pointer;

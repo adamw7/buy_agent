@@ -11,10 +11,6 @@
   padding: 16px 18px;
 }
 
-:host(.highlighted) .product {
-  border-color: var(--accent);
-}
-
 .rank {
   align-self: start;
   min-width: 40px;
@@ -39,6 +35,8 @@
   white-space: nowrap;
 }
 
+/* The badge alone marks a highlighted card: a border round each of the top three read as
+   three cards selected. */
 :host(.highlighted) .rank {
   background: var(--accent-soft);
   color: var(--accent);

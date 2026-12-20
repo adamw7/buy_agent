@@ -49,6 +49,8 @@ export class App {
   protected readonly defaults = signal<AgentDefaults | null>(null);
   protected readonly status = signal<ModelStatus | null>(null);
   protected readonly logs = signal<LogLine[]>([]);
+  /** What the run is doing, in Python's words; null before its first step (ADR-0109). */
+  protected readonly doing = signal<string | null>(null);
   protected readonly result = signal<SearchResult | null>(null);
   protected readonly failure = signal<string | null>(null);
   /** The failure again, where it was about one setting: the form marks that box. */
@@ -267,6 +269,7 @@ export class App {
     this.reorder = null;
     this.reordering.set(false);
     this.logs.set([]);
+    this.doing.set(null);
     this.result.set(null);
     this.failure.set(null);
     this.rejected.set(null);
@@ -287,6 +290,8 @@ export class App {
             this.reveal('app-progress-log');
           }
           this.logs.update((lines) => [...lines, event.line]);
+        } else if (event.kind === 'step') {
+          this.doing.set(event.step.doing);
         } else if (event.kind === 'result') {
           this.result.set(event.result);
           this.showResults();

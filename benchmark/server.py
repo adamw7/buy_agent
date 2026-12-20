@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from buy_agent.agent import BuyAgent, ModelUnavailableError
+from buy_agent.agent import DOING, BuyAgent, ModelUnavailableError
 from buy_agent.api import ApiError
 from buy_agent.config import DEFAULT_PROVIDER
 from buy_agent.logging_setup import configure_logging, seconds_label
@@ -50,16 +50,6 @@ WEB_DIR = Path(__file__).resolve().parent / "web"
 #: A port no model server nor the shop's page defaults to.
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8100
-
-#: By the step ``BuyAgent.run`` announces (ADR-0034).
-DOING: dict[str, str] = {
-    "query": "refining the query",
-    "search": "searching",
-    "fetch": "reading the pages",
-    "extract": "reading out the products",
-    "rank": "ranking",
-}
-
 
 class Stopped(Exception):
     """Ends a comparison at the next step, after Stop."""

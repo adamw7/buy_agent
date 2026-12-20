@@ -8,6 +8,12 @@ export interface LogLine {
   message: string;
 }
 
+/** A step a run is starting, and what it does in words that fit a sentence (ADR-0109). */
+export interface RunStep {
+  step: string;
+  doing: string;
+}
+
 /** A score's parts: one share per criterion in `[0, 1]`, and the blend. */
 export interface ScoreParts {
   rating: number;
@@ -419,5 +425,6 @@ export interface PayOptions {
 /** What a streamed run emits: progress, then exactly one ending. */
 export type SearchEvent =
   | { kind: 'log'; line: LogLine }
+  | { kind: 'step'; step: RunStep }
   | { kind: 'result'; result: SearchResult }
   | { kind: 'failure'; message: string; status: number; field: string | null };

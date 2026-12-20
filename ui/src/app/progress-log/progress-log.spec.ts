@@ -24,11 +24,13 @@ async function render(
   lines: LogLine[],
   running = false,
   failure: string | null = null,
+  doing: string | null = null,
 ): Promise<HTMLElement> {
   const fixture = TestBed.createComponent(ProgressLog);
   fixture.componentRef.setInput('lines', lines);
   fixture.componentRef.setInput('running', running);
   fixture.componentRef.setInput('failure', failure);
+  fixture.componentRef.setInput('doing', doing);
   await fixture.whenStable();
   return fixture.nativeElement as HTMLElement;
 }
@@ -105,6 +107,19 @@ describe('ProgressLog', () => {
     const log = await render([], true);
     expect(log.textContent).toContain('working');
     expect(log.querySelector('.idle')).not.toBeNull();
+  });
+
+  it("says which step is under way in Python's words, in place of working", async () => {
+    // Extraction logs nothing for minutes: the pill is what says the run is on it.
+    const log = await render(LINES, true, null, 'reading out the products');
+    const pill = log.querySelector('.pill.working')!;
+    expect(pill.textContent).toContain('reading out the products · ');
+    expect(pill.textContent).not.toContain('working');
+  });
+
+  it('says nothing of the step once the run is over', async () => {
+    const log = await render(LINES, false, null, 'ranking');
+    expect(log.querySelector('.pill')!.textContent).not.toContain('ranking');
   });
 
   it('holds the height it will grow to while a run is going, and only then', async () => {
