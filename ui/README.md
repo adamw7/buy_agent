@@ -18,12 +18,13 @@ npm test                              # vitest, in jsdom -- no browser needed
 
 | File | Responsibility |
 | --- | --- |
-| `src/app/app.ts` | The page: holds the run's state and stitches the three components together |
+| `src/app/app.ts` | The page: holds the run's state and stitches the four components together |
 | `src/app/agent.ts` | The API: `/api/config`, `/api/models`, `/api/sources`, `/api/bounds`, and the event stream |
 | `src/app/agent.types.ts` | The shapes the Python API answers with |
 | `src/app/search-form/` | What to buy, plus the settings the CLI takes as flags |
 | `src/app/progress-log/` | The agent's own log lines, as they arrive |
 | `src/app/product-card/` | One ranked product |
+| `src/app/run-details/` | What a run worked with: model, context used, search, pages, time |
 
 `AgentService.search()` wraps an `EventSource` on `/api/search/stream`, ending on
 `result` or `failure` (never `error`, on which `EventSource` reconnects and would
@@ -62,6 +63,18 @@ else on the page; `transcript()` adds the failure message and whole logger names
 `elapsed()` counts the wait once a second (`8s`, `2m 14s`), since extraction logs
 nothing for minutes, and `App.tabTitle` puts **Searching…**, **7 found**,
 **Nothing found**, **Failed** or **Stopped** in the tab title, without a clock.
+
+## `run-details`
+
+The log folds once a run finds something, and with it went what the run worked
+with. `run-details` keeps it under the results (ADR-0107): folded to Python's
+`summary` line, which shows without a click (model, the most of the context one
+answer took, pages read, time), and open to the facts, a `<meter>` per model call
+where both the window and the server's count are known, and the pages the model
+was given, each marked page text or snippet only. Every sentence is Python's
+(`detail`, `search_label`, `time_label`, `context_label`); a call nobody counted
+says so rather than drawing an empty bar. A re-sort answers `run: null`, so `App`
+keeps the run's, as it keeps `dropped`.
 
 ## `product-card`
 

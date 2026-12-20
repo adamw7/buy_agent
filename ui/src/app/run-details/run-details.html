@@ -1,0 +1,77 @@
+@let details = run();
+<!-- Folded, with its one line on show: what came back is what the reader came for. -->
+<details class="run">
+  <summary>
+    <span class="title">Run details</span>
+    <span class="glance">{{ details.summary }}</span>
+  </summary>
+
+  <dl class="facts">
+    <dt>Model</dt>
+    <dd>
+      @if (details.model; as model) {
+        <span class="mono">{{ model }}</span> on {{ details.server }}
+      } @else {
+        {{ details.server }}
+      }
+      @if (details.base_url; as address) {
+        at <span class="mono">{{ address }}</span>
+      }
+    </dd>
+
+    <dt>Context window</dt>
+    <dd>{{ details.context_label }}</dd>
+
+    <dt>Searched</dt>
+    <dd>{{ details.search_label }}</dd>
+
+    <dt>Pages</dt>
+    <dd>{{ details.pages_read }} of {{ details.pages.length }} read beyond their snippet</dd>
+
+    <dt>Time</dt>
+    <dd>{{ details.time_label }}</dd>
+  </dl>
+
+  @if (details.calls.length) {
+    <h3 class="caps">Model calls</h3>
+    <ul class="calls">
+      @for (call of details.calls; track $index) {
+        <li>
+          <span class="step">{{ call.step }}</span>
+          <span class="dim">{{ call.took }}</span>
+          <!-- The sentence carries it; the bar only draws it. -->
+          @if (call.share !== null) {
+            <meter
+              min="0"
+              max="1"
+              high="0.9"
+              [value]="call.share"
+              [attr.aria-label]="call.step + ': share of the context window used'"
+            ></meter>
+          }
+          <span class="detail">{{ call.detail || 'The server did not count its tokens.' }}</span>
+        </li>
+      }
+    </ul>
+  }
+
+  @if (details.pages.length) {
+    <h3 class="caps">What the model read</h3>
+    <ol class="pages">
+      @for (page of details.pages; track $index) {
+        <li>
+          @if (page.url; as url) {
+            <a [href]="url" target="_blank" rel="noopener noreferrer">{{ page.title || url }}</a>
+          } @else {
+            <span>{{ page.title || 'Untitled result' }}</span>
+          }
+          <span class="dim">
+            {{ page.read ? 'page text' : 'snippet only' }} ·
+            {{ page.chars.toLocaleString('en-US') }}
+            characters
+          </span>
+        </li>
+      }
+    </ol>
+  }
+</details>

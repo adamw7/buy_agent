@@ -19,6 +19,7 @@ from buy_agent.agent import (
     BuyAgent,
     Checkpoint,
     ModelUnavailableError,
+    RunDetails,
     every_step_passes,
     journal_for,
 )
@@ -190,6 +191,8 @@ class Finished:
     alert: Alert | None
     #: Why nothing came back, in the agent's own sentence; "" when something did.
     why_empty: str = ""
+    #: What the run worked with (ADR-0107); ``None`` from a re-sort or a stand-in.
+    details: RunDetails | None = None
 
 
 def run_agent(
@@ -218,9 +221,10 @@ def run_agent(
     changes = journal.against([entry.product for entry in ranked])
     # A stand-in agent may not say; the browser then falls back to its own sentence.
     why_empty = "" if ranked else str(getattr(agent, "nothing", ""))
+    details = getattr(agent, "details", None)
     return Finished(
         ranked, removals, changes, journal.compared_with(), alert_for(ranked, config),
-        why_empty,
+        why_empty, details if isinstance(details, RunDetails) else None,
     )
 
 
@@ -367,6 +371,8 @@ def _run_payload(request: str, finished: Finished, reported: _Reported) -> dict[
         "why_empty": finished.why_empty or None,
         # Handed back by a re-sort or a payment over HTTP (ADR-0092).
         "seal": reported.seal,
+        # What the run worked with; none from a re-sort, so the page keeps the run's.
+        "run": finished.details.payload() if finished.details else None,
     }
 
 

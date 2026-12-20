@@ -37,6 +37,54 @@ class UnreadableAnswerError(ValueError):
         self.cut_off = cut_off
 
 
+@dataclass(frozen=True, slots=True)
+class Usage:
+    """What one answer took of the model's context, in tokens, as its server counted
+    them: the prompt it read and the answer it wrote."""
+
+    prompt: int
+    answer: int
+
+    @property
+    def total(self) -> int:
+        return self.prompt + self.answer
+
+
+class Meter:
+    """What a chat model's last answer took: its server's count, ``None`` where the
+    server gave none, and whether it was a remembered answer that took nothing."""
+
+    __slots__ = ("last", "reused")
+
+    def __init__(self) -> None:
+        self.last: Usage | None = None
+        self.reused = False
+
+    def read(self, usage: Usage | None, *, reused: bool = False) -> None:
+        self.last = usage
+        self.reused = reused
+
+
+@runtime_checkable
+class Metered(Protocol):
+    """A chat model that says what its answers took."""
+
+    meter: Meter
+
+
+def meter_of(model: object) -> Meter | None:
+    """``model``'s meter, or ``None`` for one that keeps none, as a stand-in may not."""
+    return model.meter if isinstance(model, Metered) else None
+
+
+def counted(prompt: object, answer: object) -> Usage | None:
+    """A server's two counts as a :class:`Usage`, or ``None`` unless both are whole
+    numbers: a server that left one out said nothing worth showing."""
+    if isinstance(prompt, int) and isinstance(answer, int):
+        return Usage(prompt, answer)
+    return None
+
+
 class ChatModel(Protocol):
     """What the pipeline needs of a model server, and nothing else."""
 

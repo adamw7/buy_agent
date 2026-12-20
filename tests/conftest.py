@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import pytest
 
 from buy_agent import mandates
+from buy_agent.chat import Meter, Usage
 from buy_agent.logging_setup import _NOISY_LIBRARIES, _TRACE_LIBRARIES
 from buy_agent.models import (
     ExtractedProduct,
@@ -210,16 +211,21 @@ class FakeLLM:
         query: SearchQuery | None = None,
         products: ProductList | None = None,
         raises: Exception | None = None,
+        usage: Usage | None = None,
     ) -> None:
         self.query = query or SearchQuery(query="fake refined query")
         self.products = products or ProductList()
         self.raises = raises
         self.calls: list[Any] = []
+        #: What each answer took, as a row's model counts it (ADR-0107).
+        self.usage = usage
+        self.meter = Meter()
 
     def answer(self, messages: Any, schema: type) -> Any:
         self.calls.append(messages)
         if self.raises is not None:
             raise self.raises
+        self.meter.read(self.usage)
         return self.query if schema is SearchQuery else self.products
 
 

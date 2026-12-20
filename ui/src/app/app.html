@@ -225,6 +225,11 @@
         </ul>
       </details>
     }
+
+    <!-- What the run worked with, in Python's words (ADR-0107); kept through a re-sort. -->
+    @if (found.run; as details) {
+      <app-run-details [run]="details" />
+    }
   }
 </main>
 

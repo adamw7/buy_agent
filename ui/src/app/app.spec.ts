@@ -8,7 +8,7 @@ import { accessibilityProblems } from './a11y';
 import { App } from './app';
 import { ProductCard } from './product-card/product-card';
 import { AgentService } from './agent';
-import { WEIGHTS, defaults, product, receipt, status } from './testing';
+import { WEIGHTS, defaults, product, receipt, runDetails, status } from './testing';
 import type {
   AgentDefaults,
   BoundsCheck,
@@ -70,6 +70,7 @@ const RESULT: SearchResult = {
   alert: null,
   why_empty: null,
   seal: 'sealed by the server',
+  run: runDetails(),
 };
 
 const RECEIPT = receipt({
@@ -116,6 +117,8 @@ class FakeAgent {
       why_empty: null,
       // The same set, so the same seal (ADR-0092).
       seal: options.seal ?? null,
+      // Nothing ran, so nothing to say of it (ADR-0107).
+      run: null,
     });
 
   defaults() {
@@ -1628,6 +1631,36 @@ describe('App with a price alert', () => {
     const page = (await ran(agent, 'kettle', RESULT)).nativeElement as HTMLElement;
 
     expect(page.querySelector('.alert')).toBeNull();
+  });
+
+  it('shows what the run worked with, folded to its one line', async () => {
+    const page = (await ran(agent, 'kettle', RESULT)).nativeElement as HTMLElement;
+
+    const panel = page.querySelector('app-run-details details')!;
+    expect(panel.hasAttribute('open')).toBe(false);
+    expect(panel.querySelector('summary')!.textContent).toContain(
+      'gemma4:12b on Ollama · 330 of 16,384 context tokens',
+    );
+  });
+
+  it('keeps what the run worked with when the results are re-ordered', async () => {
+    /* A re-sort ran nothing and answers `run: null`, as it answers `dropped` empty. */
+    const fixture = await ran(agent, 'kettle', RESULT);
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+      'select[name="resort"]',
+    )!;
+    select.value = 'price';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-run-details')).not.toBeNull();
+  });
+
+  it('shows no details from a server that sends none', async () => {
+    const page = (await ran(agent, 'kettle', { ...RESULT, run: null }))
+      .nativeElement as HTMLElement;
+
+    expect(page.querySelector('app-run-details')).toBeNull();
   });
 
   it("keeps the run's alert when the results are re-ordered", async () => {

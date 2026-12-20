@@ -29,6 +29,7 @@ import type {
 } from './agent.types';
 import { ProductCard } from './product-card/product-card';
 import { ProgressLog } from './progress-log/progress-log';
+import { RunDetailsPanel } from './run-details/run-details';
 import { filename, saveText } from './save';
 import { SearchForm } from './search-form/search-form';
 import type { PaySettings, Rejection } from './search-form/search-form';
@@ -36,7 +37,7 @@ import type { PaySettings, Rejection } from './search-form/search-form';
 /** The page: ask for something, watch the agent work, read the ranked answer. */
 @Component({
   selector: 'app-root',
-  imports: [SearchForm, ProgressLog, ProductCard],
+  imports: [SearchForm, ProgressLog, ProductCard, RunDetailsPanel],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -378,6 +379,7 @@ export class App {
             changes: found.changes,
             compared_with: found.compared_with,
             alert: found.alert,
+            run: found.run,
           });
           this.reordering.set(false);
         },

@@ -13,7 +13,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from buy_agent.chat import UnreadableAnswerError, read_answer, release
+from buy_agent.chat import Meter, UnreadableAnswerError, meter_of, read_answer, release
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -167,6 +167,7 @@ class RememberedAnswers:
         self.model = model
         self.cache = cache
         self.fingerprint = dict(fingerprint)
+        self.meter = Meter()
 
     def answer(self, messages: Sequence[Message], schema: type[SchemaT]) -> SchemaT:
         key = self._key(messages, schema)
@@ -179,9 +180,12 @@ class RememberedAnswers:
                 logger.debug("A remembered answer could not be read back")
             else:
                 logger.info("Reused a remembered %s answer", schema.__name__)
+                self.meter.read(None, reused=True)
                 return remembered
 
         answer = self.model.answer(messages, schema)
+        asked = meter_of(self.model)
+        self.meter.read(asked.last if asked else None)
         self.cache.put(key, answer.model_dump_json())
         return answer
 
