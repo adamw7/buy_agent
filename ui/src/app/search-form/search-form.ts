@@ -59,6 +59,9 @@ type NumberKey = {
     : never;
 }[keyof AgentDefaults & keyof SearchOptions];
 
+/** The Settings panel's groups, titled as `--help` titles them (`__main__.SECTIONS`). */
+type Section = 'limits' | 'model' | 'kept' | 'paying';
+
 interface NumberField {
   key: NumberKey;
   label: string;
@@ -66,8 +69,8 @@ interface NumberField {
   step: number;
   hint: () => string;
   off: () => boolean;
-  /** Drawn in the paying block. */
-  paying: boolean;
+  /** The group it is drawn in. */
+  section: Section;
   /** Kept for the next visit; never a bound (ADR-0077). */
   remembered: boolean;
   /** Remembered cleared, rather than coming back as the default. */
@@ -82,7 +85,7 @@ function field(
     step?: number;
     hint?: string | (() => string);
     off?: () => boolean;
-    paying?: boolean;
+    section?: Section;
     remembered?: boolean;
     remembersBlank?: boolean;
   } = {},
@@ -95,7 +98,7 @@ function field(
     step: extra.step ?? 1,
     hint: typeof hint === 'string' ? () => hint : hint,
     off: extra.off ?? (() => false),
-    paying: extra.paying ?? false,
+    section: extra.section ?? 'limits',
     remembered: extra.remembered ?? true,
     remembersBlank: extra.remembersBlank ?? true,
   };
@@ -221,6 +224,7 @@ export class SearchForm {
       step: 0.1,
       hint: 'Above 0 answers can vary from run to run and are never cached.',
       remembersBlank: false,
+      section: 'model',
     }),
     field('num_ctx', 'Context window', this.numCtx, {
       hint: () =>
@@ -228,12 +232,15 @@ export class SearchForm {
           ? 'Room for the pages and the answer; the default suits most models.'
           : `${this.providerLabel()} is started with the window it serves, so this is not a per-run setting there.`,
       off: () => !this.takesNumCtx(),
+      section: 'model',
     }),
     field('model_timeout', 'Wait for the model', this.modelTimeout, {
       hint: 'Seconds to wait for one answer from the model. It is not asked again.',
+      section: 'model',
     }),
     field('cache_ttl', 'Reuse pages for (seconds)', this.cacheTtl, {
       hint: '86400 is a day. 0 reads every page and asks the model afresh.',
+      section: 'kept',
     }),
     field('spend_limit', 'Spend limit', this.spendLimit, {
       step: 0.01,
@@ -241,12 +248,14 @@ export class SearchForm {
       hint: () =>
         `The most one payment may be, in ${this.countedIn() ?? this.scale()}. A price in another currency is refused, not passed.`,
       off: () => !this.pay(),
-      paying: true,
+      section: 'paying',
     }),
   ];
 
-  protected readonly settingFields = this.numberFields.filter((row) => !row.paying);
-  protected readonly payingFields = this.numberFields.filter((row) => row.paying);
+  /** The number fields drawn in one group of the panel, in their order. */
+  protected fieldsIn(section: Section): NumberField[] {
+    return this.numberFields.filter((row) => row.section === section);
+  }
 
   /** Seeded from the server, and all but the bounds remembered (ADR-0077). */
   private readonly settings: Record<string, Setting> = {

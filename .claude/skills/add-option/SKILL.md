@@ -45,6 +45,8 @@ Work down this list in order.
 - An entry in `_written()` under the row's key: the help, which names the
   default (`test_every_flag_that_takes_a_value_names_the_default_it_has`), plus
   a `metavar` or `default` where the row's own would read wrong.
+- Its `dest` in one group of `SECTIONS`, the group the form draws its box in
+  (ADR-0108); `test_every_setting_is_in_one_group_of_the_help` fails without.
 - `build_parser` and `main` need nothing else.
 - A key named unlike its field (`think` for `reasoning`) is noted in `CLAUDE.md`.
 
@@ -60,15 +62,16 @@ Work down this list in order.
   form's `payingValues` instead (which `options()` spreads), and so in
   `PaySettings` and `App.payFor`'s body; a box it has joins `PAYING_BOXES`.
 - **Numeric** -> one `field('<request key>', 'Label', signal, {step, hint, off,
-  remembered, remembersBlank})` row in `numberFields` and nothing else: the
-  template loops over it, and `settings` spreads
+  section, remembered, remembersBlank})` row in `numberFields` and nothing else:
+  its group's `fieldsIn(section)` loop draws it, and `settings` spreads
   `numberSettings(this.numberFields)`. No literal `min=`, no second block of
   markup, no `setting(...)` row for it.
 - `remembersBlank: false` only where a cleared box should come back showing the
   default. `remembered: false` for a bound on what one search finds, which is
   never kept for the next visit (ADR-0077).
 - **Anything else** -> a `setting(signal, (d) => d.<key>,
-  asText|asBoolean|amongst(...))` row in `settings`.
+  asText|asBoolean|amongst(...))` row in `settings`, and its box inside the
+  `<fieldset>` whose `<legend>` is its group in `SECTIONS`.
 - Keys are typed `NumberKey`; `placeholders()` needs nothing (a `null` default
   reads "No limit", ADR-0039).
 - The page applies Python's rules and never invents one: ship a range or ask for

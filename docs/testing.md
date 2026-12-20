@@ -144,7 +144,8 @@ them (ADR-0014):
   criterion, provider, rail and backend is offered everywhere;
 - both front ends refuse a number in the same words, the form takes its ranges off
   the server, and `ui/src/app/agent.types.ts` mirrors every payload (ADR-0033,
-  ADR-0071);
+  ADR-0071); the form's groups of settings are `--help`'s, titled alike
+  (ADR-0108);
 - the `Dockerfile`, `.dockerignore`, workflows, release, nightly, mutation and
   audit settings agree, and every model server's variables are named wherever
   listed by hand (ADR-0081);

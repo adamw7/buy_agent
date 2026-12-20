@@ -428,7 +428,9 @@ add `UnicodeError`, raised unwrapped for a host the socket can't encode.
 makes it an `ApiError` marking the key's box, `__main__._flag` a usage error, so
 both doors refuse the same values in the same words (ADR-0071). A new option is a
 row plus help in `__main__._written()`, which also holds a flag's departures from
-its row (`metavar`, the raw `$BUY_AGENT_*` default, `--num-ctx`'s `None`).
+its row (`metavar`, the raw `$BUY_AGENT_*` default, `--num-ctx`'s `None`), and a
+place in one group of `__main__.SECTIONS`, whose titles and order the form's
+`<legend>`s repeat (ADR-0108).
 `sources` is a list, `sort_by` no config field, `search_results` no row (unset,
 `__post_init__` makes it `max(num_products, top_n)`). Keys unlike their field:
 `results` (`num_products`), `top` (`top_n`), `fetch` (`fetch_pages`), `think`
@@ -597,7 +599,7 @@ Reasons are in `ui/README.md`. These must hold:
   `problemId`; `numberTyped` reads `validity.badInput`.
 - `numberFields` declares number boxes once, keyed like `limits_payload`;
   `settings` spreads `numberSettings(this.numberFields)`; `remembered` and
-  `remembersBlank` are per row; `payingFields`/`settingFields` partition it.
+  `remembersBlank` are per row; `section` puts each in a group (`fieldsIn`).
 - The model field marks, not hides ("not served", "embedding only", ADR-0032). A
   mark opens its Settings panel, once per change of marks.
 - `ui/src/app/a11y.ts` runs `axe-core` over each component, rules enabled one at a

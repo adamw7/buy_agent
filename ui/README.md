@@ -170,8 +170,10 @@ of non-numbers otherwise reaches `ngModel` as `null`, the cleared box
 ([ADR-0012](../docs/adr/0012-the-browser-decides-nothing.md)). Sources are checked
 on `change` and after `restore`.
 
-**Number boxes** are declared once in `numberFields` (key, label, step, hint,
-whether paying) and drawn by one `ng-template`; a convention test holds its keys to
+**Settings** are drawn in five `<fieldset>`s, titled and ordered as `--help` groups
+the flags (`__main__.SECTIONS`, ADR-0108): the shopper's limits first, the model's
+tuning after. **Number boxes** are declared once in `numberFields` (key, label,
+step, hint, group) and drawn by one `ng-template`; a convention test holds its keys to
 `limits_payload`. `placeholders()` names each box's default. A mark opens the
 Settings panel once per change of marks; closing it is the reader's.
 
