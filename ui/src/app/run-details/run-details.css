@@ -5,6 +5,11 @@
   font-size: 13px;
 }
 
+/* Shut, its content still takes a place in the column, and the gap before it. */
+.run:not([open]) {
+  gap: 0;
+}
+
 summary {
   color: var(--text-dim);
   cursor: pointer;
@@ -16,7 +21,9 @@ summary {
   margin-right: 10px;
 }
 
+/* Wrapped whole onto its own line on a phone, rather than leaving its last word alone. */
 .glance {
+  display: inline-block;
   font-family: var(--mono);
   font-size: 12px;
 }

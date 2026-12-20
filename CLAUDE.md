@@ -484,7 +484,9 @@ the built app, falling back to `index.html`. `README.md` lists the endpoints.
 
 - **Runs are streamed** (ADR-0011): `_LogRelay` routes records by context,
   `fetch.enrich` starts pool workers with `_as_the_caller`, a `ping` goes every
-  15s, each line carries a `%H:%M:%S` `time`.
+  15s, each line carries a `%H:%M:%S` `time`. Each step a checkpoint announces,
+  and "query" before the first, goes between the lines as a `step` event in
+  `agent.DOING`'s words, which the progress pill shows (ADR-0109).
 - **Closing the stream stops the run at the next step** (ADR-0034):
   `BuyAgent.run` calls `checkpoint` before `search`, `fetch`, `extract`, `rank`;
   `server._stop_when` raises `_Stopped`. A stop is no failure: it stays out of

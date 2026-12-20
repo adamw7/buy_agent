@@ -48,6 +48,12 @@ height it will grow to, since with Settings open the form alone fills a laptop
 screen. A failure's banner is scrolled to; a refusal is not, as the form marks and
 opens the box it names.
 
+While a run goes, the header's pill says which step it is on, in Python's words off
+the stream's `step` events ("reading out the products · 2m 14s",
+[ADR-0109](../docs/adr/0109-say-which-step-a-streamed-run-is-on.md)): extraction
+logs nothing for minutes, and the pill is then all that moves. Before the first
+step, and from a server sending none, it says "working".
+
 Once a run finds something (`found`), the lines fold under the header, still
 counted, behind **Show log** (`aria-expanded`): a real run logs dozens of lines,
 which pushed results a panel's height down, a whole screen on a phone. They are

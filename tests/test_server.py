@@ -24,7 +24,7 @@ import pytest
 
 import buy_agent.providers as providers_module
 import buy_agent.server as server_module
-from buy_agent.agent import every_step_passes
+from buy_agent.agent import DOING, every_step_passes
 from buy_agent.api import Sealer, results_payload
 from buy_agent.deployment import Policy
 from buy_agent.models import Product, nothing_recorded
@@ -37,6 +37,7 @@ from buy_agent.server import (
     _SECURITY_HEADERS,
     BuyAgentHandler,
     Server,
+    _Step,
     _bound_host,
     _family_for,
     _relay,
@@ -731,6 +732,32 @@ def test_the_stream_relays_progress_then_the_result(server: str) -> None:
     logs = [data for name, data in stream if name == "log"]
     assert any("Searching for headphones" in entry["message"] for entry in logs)
     assert {"time", "level", "logger", "message"} == set(logs[0])
+
+
+def test_the_stream_says_which_step_is_starting_among_its_lines(server: str) -> None:
+    """Extraction logs nothing for minutes, so the page says what the run is doing
+    (ADR-0109): the time before the agent's first step, then each step it announces,
+    in the order it reached them among the lines, in the words the benchmark uses."""
+    stream = events(f"{server}/api/search/stream?request=headphones")
+    names = [name for name, _ in stream]
+    steps = [data for name, data in stream if name == "step"]
+
+    assert steps == [
+        {"step": "query", "doing": DOING["query"]},
+        {"step": "extract", "doing": DOING["extract"]},
+    ]
+    assert names[0] == "step", "the query is refined before anything is logged"
+    assert names.index("step", 1) > names.index("log"), "the stub logs before extracting"
+    assert names[-1] == "result"
+
+
+def test_a_step_nobody_named_is_said_by_its_name() -> None:
+    assert _Step("polish").payload() == {"step": "polish", "doing": "polish"}
+
+
+def test_a_run_refused_before_it_starts_announces_no_step(server: str) -> None:
+    stream = events(f"{server}/api/search/stream?request=x&results=nope")
+    assert [name for name, _ in stream] == ["failure"]
 
 
 def test_the_stream_passes_options_through_the_query_string(server: str) -> None:

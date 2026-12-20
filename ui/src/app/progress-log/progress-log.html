@@ -4,7 +4,7 @@
     <div class="state">
       @if (running()) {
         <span class="pill working"
-          ><span class="dot blinking"></span>working · {{ elapsed() }}</span
+          ><span class="dot blinking"></span>{{ doing() ?? 'working' }} · {{ elapsed() }}</span
         >
       } @else {
         <span class="pill">{{ summary() }}</span>

@@ -48,6 +48,18 @@ logger = logging.getLogger(__name__)
 Checkpoint: TypeAlias = "Callable[[str], None]"
 
 
+#: What each step does, in words that fit inside a sentence, by the name the checkpoint is
+#: called with; "query" is the time before the first, when the request is refined. The
+#: benchmark's page and the event stream both say it (ADR-0109).
+DOING: dict[str, str] = {
+    "query": "refining the query",
+    "search": "searching",
+    "fetch": "reading the pages",
+    "extract": "reading out the products",
+    "rank": "ranking",
+}
+
+
 def every_step_passes(_step: str) -> None:
     """The default checkpoint."""
 

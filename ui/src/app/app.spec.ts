@@ -520,6 +520,29 @@ describe('App', () => {
     expect(agent.modelsAsked).toHaveLength(1);
   });
 
+  it('says which step the run is on, and forgets it when the next run starts', async () => {
+    const failedRun: SearchEvent = { kind: 'failure', message: 'x', status: 502, field: null };
+    const fixture = await render();
+    const page = fixture.nativeElement as HTMLElement;
+    const pill = () => page.querySelector('app-progress-log .pill.working')!.textContent!;
+
+    await searchFor(fixture, 'kettle');
+    await fixture.whenStable();
+    expect(pill()).toContain('working');
+
+    agent.stream.next({ kind: 'step', step: { step: 'fetch', doing: 'reading the pages' } });
+    await fixture.whenStable();
+    expect(pill()).toContain('reading the pages');
+
+    agent.stream.next(failedRun);
+    agent.stream.complete();
+    agent.stream = new Subject<SearchEvent>();
+    await searchFor(fixture, 'kettle');
+    await fixture.whenStable();
+    expect(pill()).not.toContain('reading the pages');
+    expect(pill()).toContain('working');
+  });
+
   it('says so when the agent server itself cannot be reached', async () => {
     agent.defaultsResponse = throwError(() => new Error('offline'));
     const page = (await render()).nativeElement as HTMLElement;

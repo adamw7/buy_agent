@@ -163,6 +163,23 @@ describe('AgentService', () => {
     expect(source.closed).toBe(true);
   });
 
+  it('relays each step the run starts, in the order it arrives among the lines', () => {
+    const seen: SearchEvent[] = [];
+    service.search({ request: 'kettle' }).subscribe((event) => seen.push(event));
+
+    const source = FakeEventSource.last!;
+    source.send('step', { step: 'query', doing: 'refining the query' });
+    source.send('log', { time: '18:12:19', level: 'INFO', logger: 'buy_agent', message: 'x' });
+    source.send('step', { step: 'extract', doing: 'reading out the products' });
+
+    expect(seen.map((event) => event.kind)).toEqual(['step', 'log', 'step']);
+    expect(seen[2]).toEqual({
+      kind: 'step',
+      step: { step: 'extract', doing: 'reading out the products' },
+    });
+    expect(source.closed).toBe(false);
+  });
+
   it('reports a failed run as an event, not as a broken stream', () => {
     const seen: SearchEvent[] = [];
     let failed: unknown = null;

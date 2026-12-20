@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 from contextvars import ContextVar
+from dataclasses import dataclass
 from functools import partial
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,7 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import parse_qs, unquote, urlparse
 
-from buy_agent.agent import BuyAgent, Checkpoint, every_step_passes
+from buy_agent.agent import DOING, BuyAgent, Checkpoint, every_step_passes
 from buy_agent.api import (
     ApiError,
     Sealer,
@@ -205,12 +206,28 @@ class _Stopped(Exception):
     """Ends a run whose reader has gone, at a step boundary (ADR-0034)."""
 
 
-def _stop_when(stopped: threading.Event) -> Checkpoint:
+def _stop_when(
+    stopped: threading.Event, announce: Callable[[str], None] = every_step_passes
+) -> Checkpoint:
+    """End the run if its reader has gone, else tell them which step it is starting."""
+
     def checkpoint(step: str) -> None:
         if stopped.is_set():
             raise _Stopped(step)
+        announce(step)
 
     return checkpoint
+
+
+@dataclass(frozen=True)
+class _Step:
+    """A step about to start, queued between the log lines so it arrives in their order
+    (ADR-0109)."""
+
+    name: str
+
+    def payload(self) -> dict[str, str]:
+        return {"step": self.name, "doing": DOING.get(self.name, self.name)}
 
 
 #: A laptop's policy, for a handler built without one: the benchmark's, which seals
@@ -598,6 +615,8 @@ class BuyAgentHandler(BaseHTTPRequestHandler):
             raise _Busy(refusal)
         began, outcome = time.monotonic(), "failed"
         try:
+            # Before the agent's first step: refining the query asks the model too.
+            checkpoint("query")
             answer = run_search(
                 request, config, sort_by=sort_by, agent_factory=self.agent_factory,
                 checkpoint=checkpoint, sealer=self.policy.sealer,
@@ -638,7 +657,8 @@ class BuyAgentHandler(BaseHTTPRequestHandler):
     def _search_events(
         self, params: dict[str, str], stopped: threading.Event
     ) -> Iterator[tuple[str, Any]]:
-        """``log`` events for the run's progress, then ``result`` or ``failure``."""
+        """``log`` and ``step`` events for the run's progress, then ``result`` or
+        ``failure``."""
         _install_relay()
         sink: queue.Queue[Any] = queue.Queue()
         done = object()
@@ -647,7 +667,8 @@ class BuyAgentHandler(BaseHTTPRequestHandler):
         def work() -> None:
             _relay.attach(sink)
             try:
-                outcome["result"] = self._search(params, checkpoint=_stop_when(stopped))
+                checkpoint = _stop_when(stopped, announce=lambda step: sink.put(_Step(step)))
+                outcome["result"] = self._search(params, checkpoint=checkpoint)
             except _Stopped as where:
                 logger.info("Run stopped before %s: nobody is reading it", where)
             except ApiError as exc:
@@ -673,6 +694,9 @@ class BuyAgentHandler(BaseHTTPRequestHandler):
                 continue
             if item is done:
                 break
+            if isinstance(item, _Step):
+                yield "step", item.payload()
+                continue
             yield "log", item
 
         worker.join(timeout=5.0)
