@@ -703,8 +703,11 @@ sequenceDiagram
 
 Every returning run names the model it asked and ends with how long it took, whole
 then per step, timed in `agent.py` and written by `logging_setup.seconds_label`,
-shared with the benchmark (ADR-0084). A deterministic run reads page text and
-answers off disk while `cache_ttl` allows (ADR-0040, ADR-0044). Only query
+shared with the benchmark (ADR-0084). It also keeps them, with the tokens each
+model answer took of the context window as the server counted them, the search and
+the pages the model was given, as `BuyAgent.details`, which the run payload carries
+as `run` for the page's Run details (ADR-0107). A deterministic run reads page text
+and answers off disk while `cache_ttl` allows (ADR-0040, ADR-0044). Only query
 refinement recovers, falling back to the raw request; otherwise `BuyAgent.run()`
 raises exactly `ValueError`, `ModelUnavailableError` or `SearchError`, which
 `api._STATUS` maps to 400, 503 and 502, the provider writing the remedy the middle

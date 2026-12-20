@@ -373,6 +373,13 @@ where HTTP, threads, env reads and files may go; ADR-0047), listed in
   call's time, and ends every returning run with one `Finished in` line, the whole
   then each step. `agent.py`'s `_Stopwatch` times steps, never their modules;
   `logging_setup.seconds_label`, shared with the benchmark, writes durations.
+- **A run keeps what it worked with** (ADR-0107): each row's chat model fills a
+  `chat.Meter` with its server's token counts (`RememberedAnswers` marks a hit
+  `reused`); `BuyAgent._invoke` notes each call's step, time and usage in
+  `BuyAgent.details` (`RunDetails`), with the context window sent, the query, the
+  pages as the prompt carried them and each step's time, and warns when a prompt
+  filled the window. The payload's `run` is `RunDetails.payload`, `null` from a
+  re-sort; the page keeps the run's.
 - **Pages come only off the public web** (ADR-0092, ADR-0104):
   `addresses.on_the_public_web` refuses non-global IPs, single-label names, private
   suffixes and numeric spellings. `fetch` asks it for `_markup`'s first URL and
@@ -555,6 +562,9 @@ Reasons are in `ui/README.md`. These must hold:
 - `dropped` (ADR-0055) and `changes`/`compared_with` (ADR-0060) are grouped and
   counted, never re-worded, and survive a re-sort; `movement` only colours and
   counts.
+- `run-details` (ADR-0107) shows Python's `summary` folded and its sentences open;
+  a meter only where `share` is known, never the only carrier; it survives a
+  re-sort.
 - A screenshot frame is drawn only when `screenshots` is set and the product links
   somewhere: `loading="lazy"`, 640x400 reserved, dropped by address if it fails.
 - Buying takes two clicks; the second restates the *cart* (`pay_label`,

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import logging
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from time import perf_counter, sleep
 from typing import TYPE_CHECKING, Any, TypeAlias
 
 from buy_agent.cache import remember_answers
-from buy_agent.chat import Chain, UnreadableAnswerError, first_line, release
+from buy_agent.chat import Chain, UnreadableAnswerError, first_line, meter_of, release
 from buy_agent.config import DEFAULT_REGION, AgentConfig
 from buy_agent.constraints import Constraints
 from buy_agent.extraction import (
@@ -36,7 +37,7 @@ from buy_agent.verification import ground
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
 
-    from buy_agent.chat import ChatModel
+    from buy_agent.chat import ChatModel, Usage
     from buy_agent.models import Product, RankedProduct, Recorder, Removal
     from buy_agent.ranking import SortBy
     from buy_agent.search import SearchResult
@@ -97,6 +98,162 @@ def _noting(into: list[Removal], record: Recorder) -> Recorder:
     return both
 
 
+@dataclass(frozen=True, slots=True)
+class ModelCall:
+    """One question put to the model: the step that asked it, how long the answer
+    took, and what it took of the context where the server said (ADR-0107)."""
+
+    step: str
+    seconds: float
+    #: ``None`` where the server gave no count, or the answer was a remembered one.
+    usage: Usage | None
+    #: A remembered answer (ADR-0044), which took the model nothing.
+    reused: bool = False
+
+    def payload(self, window: int | None) -> dict[str, Any]:
+        used = self.usage
+        return {
+            "step": self.step,
+            "seconds": round(self.seconds, 2),
+            "took": seconds_label(self.seconds),
+            "prompt_tokens": used.prompt if used else None,
+            "answer_tokens": used.answer if used else None,
+            # Of the window, where both are known; the meter draws only this.
+            "share": round(min(used.total / window, 1.0), 4) if used and window else None,
+            "reused": self.reused,
+            "detail": _spent(self, window),
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class PageRead:
+    """One search result as the extraction prompt carried it (ADR-0107)."""
+
+    title: str
+    url: str
+    #: Whether its page's text came along, or only the search engine's snippet.
+    read: bool
+    #: The characters of it the model was given: title, address, snippet and page.
+    chars: int
+
+    @classmethod
+    def of(cls, result: SearchResult) -> PageRead:
+        return cls(result.title, result.url, bool(result.content), len(result.as_prompt_block()))
+
+
+@dataclass(slots=True)
+class RunDetails:
+    """What one run worked with, for both doors to show beside its products
+    (ADR-0107): the model and its context, the search, the pages the model read and
+    where the time went. Filled in as the run goes, so a run that found nothing says
+    as much as it got to."""
+
+    #: The model this agent opened, or ``None`` for one handed in (ADR-0084).
+    model: str | None
+    server: str
+    base_url: str
+    #: The context window sent, where the row sends one; else the server's own.
+    context_window: int | None
+    backend: str
+    region: str
+    sources: list[str]
+    query: str = ""
+    calls: list[ModelCall] = field(default_factory=list)
+    pages: list[PageRead] = field(default_factory=list)
+    steps: dict[str, float] = field(default_factory=dict)
+    seconds: float = 0.0
+
+    @classmethod
+    def starting(cls, config: AgentConfig, *, opened: bool) -> RunDetails:
+        server = config.model_server
+        return cls(
+            model=config.model if opened else None,
+            server=server.label,
+            base_url=config.base_url if opened else "",
+            context_window=config.num_ctx if server.takes_num_ctx else None,
+            backend=config.search_backend.label,
+            region=config.region,
+            sources=[source.spec for source in config.sources],
+        )
+
+    def payload(self) -> dict[str, Any]:
+        """As JSON, with Python's labels (ADR-0012)."""
+        window = self.context_window
+        return {
+            "model": self.model,
+            "server": self.server,
+            "base_url": self.base_url or None,
+            "context_window": window,
+            "context_label": (
+                f"{window:,} tokens" if window else f"set by {self.server}"
+            ),
+            "backend": self.backend,
+            "region": self.region,
+            "sources": self.sources,
+            "query": self.query or None,
+            "search_label": self.search_label(),
+            "calls": [call.payload(window) for call in self.calls],
+            "pages": [
+                {"title": page.title, "url": page.url or None, "read": page.read,
+                 "chars": page.chars}
+                for page in self.pages
+            ],
+            "pages_read": sum(page.read for page in self.pages),
+            "steps": [
+                {"step": step, "seconds": round(took, 2), "took": seconds_label(took)}
+                for step, took in self.steps.items()
+            ],
+            "seconds": round(self.seconds, 2),
+            "took": seconds_label(self.seconds),
+            "time_label": self.time_label(),
+            "summary": self.summary(),
+        }
+
+    def time_label(self) -> str:
+        """The whole, then each step in the order they ran, as "Finished in" says it."""
+        steps = ", ".join(f"{step} {seconds_label(took)}" for step, took in self.steps.items())
+        whole = seconds_label(self.seconds)
+        return f"{whole} ({steps})" if steps else whole
+
+    def search_label(self) -> str:
+        """What was searched, where and how: "“wireless headphones” through
+        DuckDuckGo, region wt-wt, only on rtings.com"."""
+        asked = f"“{self.query}” through " if self.query else "Through "
+        only = f", only on {and_list(self.sources)}" if self.sources else ""
+        return f"{asked}{self.backend}, region {self.region}{only}"
+
+    def summary(self) -> str:
+        """One line of it, for the page to show folded: the model, the most of its
+        context one answer took, the pages read and the whole time."""
+        parts = [f"{self.model} on {self.server}" if self.model else self.server]
+        counted = [call.usage.total for call in self.calls if call.usage]
+        if counted:
+            most = max(counted)
+            window = self.context_window
+            parts.append(
+                f"{most:,} of {window:,} context tokens" if window
+                else f"{most:,} context tokens"
+            )
+        if self.pages:
+            read = sum(page.read for page in self.pages)
+            parts.append(f"{read} of {len(self.pages)} pages read")
+        parts.append(seconds_label(self.seconds))
+        return " · ".join(parts)
+
+
+def _spent(call: ModelCall, window: int | None) -> str:
+    """What one answer took, in words both doors print: "" where nobody counted."""
+    if call.reused:
+        return "a remembered answer, which took the model nothing"
+    used = call.usage
+    if used is None:
+        return ""
+    said = f"{used.prompt:,} tokens read, {used.answer:,} written"
+    if window:
+        return f"{said}: {used.total:,} of a {window:,}-token context window"
+    return said
+
+
 class _Stopwatch:
     """Where one run's time went: the whole of it, and each step timed, in the order
     the steps ran (ADR-0084)."""
@@ -117,11 +274,14 @@ class _Stopwatch:
     def label(self, step: str) -> str:
         return seconds_label(self.took[step])
 
+    def whole(self) -> float:
+        return perf_counter() - self.started
+
     def summary(self) -> str:
         """The whole so far, then each step. Not ``__str__``: a handler formats its
         record later, and would read the clock then."""
         steps = ", ".join(f"{step} {self.label(step)}" for step in self.took)
-        return f"{seconds_label(perf_counter() - self.started)}: {steps}"
+        return f"{seconds_label(self.whole())}: {steps}"
 
 
 class BuyAgent:
@@ -143,6 +303,8 @@ class BuyAgent:
         #: Why the last run found nothing, as one sentence either door shows; "" after a
         #: run that found something. Named settings, never flags (ADR-0071).
         self.nothing = ""
+        #: What the last run worked with (ADR-0107); empty before the first.
+        self.details = self._starting_details()
 
     def close(self) -> None:
         release(self._opened)
@@ -176,8 +338,11 @@ class BuyAgent:
                 "Asking %s on %s at %s", config.model, config.model_server.label, config.base_url
             )
         watch = _Stopwatch()
+        self.details = self._starting_details()
         ranked = self._shop(request, watch, sort_by=sort_by, checkpoint=checkpoint, record=record)
         logger.info("Finished in %s", watch.summary())
+        self.details.steps = dict(watch.took)
+        self.details.seconds = watch.whole()
         return ranked
 
     def _shop(
@@ -191,7 +356,9 @@ class BuyAgent:
     ) -> list[RankedProduct]:
         """The run itself, each step it waits on timed by ``watch``."""
         self.nothing = ""
+        details = self.details
         query = self._refine_query(request, watch)
+        details.query = query
         checkpoint("search")
         with watch.timing("search"):
             results = self._search(query)
@@ -208,6 +375,7 @@ class BuyAgent:
                     opinion_chars=self.config.opinion_chars, timeout=self.config.fetch_timeout,
                     cache_ttl=self.config.cache_ttl, wait=sleep,
                 )
+        details.pages = [PageRead.of(result) for result in results]
 
         checkpoint("extract")
         checked: list[Removal] = []
@@ -360,7 +528,7 @@ class BuyAgent:
         """Ask the LLM for a better search query, falling back to the raw request."""
         try:
             with watch.timing("query"):
-                refined = self._invoke(self.query_chain, {"request": request})
+                refined = self._invoke(self.query_chain, {"request": request}, "query")
         except ModelUnavailableError:
             raise
         # Any failure here is recoverable: the raw request still searches.
@@ -376,7 +544,7 @@ class BuyAgent:
         query = refined.query.strip()
         if not query:
             return request
-        logger.info("Refined search query in %s: %s", watch.label("query"), query)
+        logger.info("Refined search query in %s%s: %s", watch.label("query"), self._took(), query)
         return query
 
     def _extract_products(
@@ -395,7 +563,7 @@ class BuyAgent:
         }
         try:
             with watch.timing("extract"):
-                extracted = self._invoke(self.extraction_chain, payload)
+                extracted = self._invoke(self.extraction_chain, payload, "extract")
         except UnreadableAnswerError as exc:
             # Here, not in ``_invoke``: the query step recovers, this one cannot.
             logger.debug("The model's answer could not be read", exc_info=True)
@@ -403,17 +571,57 @@ class BuyAgent:
             raise ModelUnavailableError(server.hint(self.config, exc)) from exc
 
         products = [item.to_product() for item in extracted.products]
-        logger.info("Extracted %d candidate(s) in %s", len(products), watch.label("extract"))
+        logger.info(
+            "Extracted %d candidate(s) in %s%s", len(products), watch.label("extract"),
+            self._took(),
+        )
         named = clean_products(products, record=record)
         # The request's years, which the prompt asks the model to keep to (ADR-0102).
         named = drop_other_years(named, request, record=record)
         grounded = ground(named, results, record=record)
         return deduplicate(grounded, self.config.num_products, record=record)
 
-    def _invoke(self, chain: Chain[Any], payload: dict[str, Any]) -> Any:
-        """Invoke a chain; transport errors become the row's hint (ADR-0009)."""
+    def _invoke(self, chain: Chain[Any], payload: dict[str, Any], step: str) -> Any:
+        """Invoke a chain, noting what the answer took (ADR-0107); transport errors
+        become the row's hint (ADR-0009)."""
         server = self.config.model_server
+        started = perf_counter()
         try:
-            return chain.invoke(payload)
+            answer = chain.invoke(payload)
         except server.transport_errors as exc:
             raise ModelUnavailableError(server.hint(self.config, exc)) from exc
+        meter = meter_of(self.llm)
+        call = ModelCall(
+            step,
+            perf_counter() - started,
+            meter.last if meter else None,
+            reused=bool(meter and meter.reused),
+        )
+        self.details.calls.append(call)
+        self._warn_if_the_window_was_full(call)
+        return answer
+
+    def _starting_details(self) -> RunDetails:
+        return RunDetails.starting(self.config, opened=self._opened is not None)
+
+    def _took(self) -> str:
+        """The last answer's tokens, for its step's log line: "" where nobody counted."""
+        said = _spent(self.details.calls[-1], self.details.context_window)
+        return f" ({said})" if said else ""
+
+    def _warn_if_the_window_was_full(self, call: ModelCall) -> None:
+        """Say so when a prompt and its answer filled the context window sent, which the
+        server cut rather than refused: the model may not have read every page."""
+        window = self.details.context_window
+        if call.usage is None or not window or call.usage.total < window:
+            return
+        logger.warning(
+            "The %s prompt and its answer took %s tokens, the whole %s-token context "
+            "window. %s cuts what does not fit, so the model may not have read every "
+            "page: %s.",
+            call.step,
+            f"{call.usage.total:,}",
+            f"{window:,}",
+            self.config.model_server.label,
+            self.config.model_server.more_room,
+        )

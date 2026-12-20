@@ -22,7 +22,7 @@ import pytest
 
 from buy_agent.__main__ import build_parser
 from buy_agent.__main__ import main as cli_main
-from buy_agent.agent import BuyAgent
+from buy_agent.agent import BuyAgent, ModelCall, PageRead, RunDetails
 from buy_agent.api import (
     BACKEND_OPTIONS,
     LIMITS,
@@ -46,6 +46,7 @@ from buy_agent.api import (
     sources_payload,
 )
 from buy_agent.bounds import Bound
+from buy_agent.chat import Usage
 from buy_agent.config import AgentConfig, parse_currency, parse_region
 from buy_agent.journal import Change
 import buy_agent.fetch as fetch_module
@@ -571,6 +572,21 @@ def test_a_finished_run_is_mirrored_field_for_field_in_typescript() -> None:
     )
 
     assert set(ts_interface("SearchResult")) == set(payload)
+
+
+def test_what_a_run_worked_with_is_mirrored_field_for_field_in_typescript() -> None:
+    """The page shows the model, the context each answer took, the pages and the time
+    (ADR-0107); a field added in Python and forgotten here is a figure nobody sees."""
+    details = RunDetails.starting(AgentConfig(), opened=True)
+    details.calls.append(ModelCall("extract", 1.0, Usage(4_312, 208)))
+    details.pages.append(PageRead("Review", "https://example.com/r", True, 1_200))
+    details.steps["extract"] = 1.0
+    shown = details.payload()
+
+    assert set(ts_interface("RunDetails")) == set(shown)
+    assert set(ts_interface("ModelCall")) == set(shown["calls"][0])
+    assert set(ts_interface("PageRead")) == set(shown["pages"][0])
+    assert set(ts_interface("StepTime")) == set(shown["steps"][0])
 
 
 def test_a_re_sort_answers_the_shape_a_finished_run_answers_with() -> None:

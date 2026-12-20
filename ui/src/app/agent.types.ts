@@ -141,6 +141,70 @@ export interface SearchResult {
   why_empty: string | null;
   /** Handed back by a re-sort and a payment: the server takes only what it sealed (ADR-0092). */
   seal: string | null;
+  /** What the run worked with (ADR-0107). `null` from a re-sort; the page keeps the run's. */
+  run: RunDetails | null;
+}
+
+/** One question put to the model, and what it took of the context (ADR-0107). */
+export interface ModelCall {
+  /** `query` or `extract`, the step that asked it. */
+  step: string;
+  seconds: number;
+  took: string;
+  /** The server's counts; `null` where it gave none, or the answer was remembered. */
+  prompt_tokens: number | null;
+  answer_tokens: number | null;
+  /** Of the context window, in `[0, 1]`; `null` where the window or the count is unknown. */
+  share: number | null;
+  reused: boolean;
+  /** Python's sentence; empty where nobody counted. */
+  detail: string;
+}
+
+/** One search result as the extraction prompt carried it (ADR-0107). */
+export interface PageRead {
+  title: string;
+  url: string | null;
+  /** Whether its page's text came along, or only the snippet. */
+  read: boolean;
+  /** The characters of it the model was given. */
+  chars: number;
+}
+
+/** One step of a run and how long it took. */
+export interface StepTime {
+  step: string;
+  seconds: number;
+  took: string;
+}
+
+/** What a run worked with: model, context, search, pages and time (ADR-0107). */
+export interface RunDetails {
+  /** `null` for a model handed in rather than opened by the run (ADR-0084). */
+  model: string | null;
+  server: string;
+  base_url: string | null;
+  /** The context window sent, where the server takes one; else `null`. */
+  context_window: number | null;
+  /** "16,384 tokens", or "set by vLLM": Python's words. */
+  context_label: string;
+  backend: string;
+  region: string;
+  sources: string[];
+  /** The query searched, refined or the request itself; `null` before it was asked. */
+  query: string | null;
+  /** What was searched, through what, where: Python's sentence. */
+  search_label: string;
+  calls: ModelCall[];
+  pages: PageRead[];
+  pages_read: number;
+  steps: StepTime[];
+  seconds: number;
+  took: string;
+  /** "46.9 s (query 1.4 s, search 2.1 s, ...)": Python's words. */
+  time_label: string;
+  /** One line of it, shown folded, in Python's words. */
+  summary: string;
 }
 
 export type SortBy = 'score' | 'price' | 'rating';

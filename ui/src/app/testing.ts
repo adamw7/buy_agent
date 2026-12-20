@@ -7,6 +7,7 @@ import type {
   RailOption,
   RankedProduct,
   Receipt,
+  RunDetails,
   ScoreWeights,
 } from './agent.types';
 
@@ -241,6 +242,58 @@ export function product(overrides: Partial<RankedProduct> = {}): RankedProduct {
     pay_currency: 'USD',
     pay_label: '328.00 USD',
     pay_merchant: 'Amazon',
+    ...overrides,
+  };
+}
+
+/** What one run worked with, as `RunDetails.payload` writes it (ADR-0107). */
+export function runDetails(overrides: Partial<RunDetails> = {}): RunDetails {
+  return {
+    model: 'gemma4:12b',
+    server: 'Ollama',
+    base_url: 'http://localhost:11434',
+    context_window: 16384,
+    context_label: '16,384 tokens',
+    backend: 'DuckDuckGo',
+    region: 'us-en',
+    sources: [],
+    query: 'electric kettle',
+    search_label: '“electric kettle” through DuckDuckGo, region us-en',
+    calls: [
+      {
+        step: 'query',
+        seconds: 1.4,
+        took: '1.4 s',
+        prompt_tokens: 312,
+        answer_tokens: 18,
+        share: 0.0201,
+        reused: false,
+        detail: '312 tokens read, 18 written: 330 of a 16,384-token context window',
+      },
+      {
+        step: 'extract',
+        seconds: 38.2,
+        took: '38.2 s',
+        prompt_tokens: null,
+        answer_tokens: null,
+        share: null,
+        reused: false,
+        detail: '',
+      },
+    ],
+    pages: [
+      { title: 'Kettle review', url: 'https://www.example.com/kettle', read: true, chars: 6123 },
+      { title: '', url: null, read: false, chars: 312 },
+    ],
+    pages_read: 1,
+    steps: [
+      { step: 'query', seconds: 1.4, took: '1.4 s' },
+      { step: 'extract', seconds: 38.2, took: '38.2 s' },
+    ],
+    seconds: 39.6,
+    took: '39.6 s',
+    time_label: '39.6 s (query 1.4 s, extract 38.2 s)',
+    summary: 'gemma4:12b on Ollama · 330 of 16,384 context tokens · 1 of 2 pages read · 39.6 s',
     ...overrides,
   };
 }

@@ -12,7 +12,7 @@ import openai
 import pytest
 
 import buy_agent.providers as providers_module
-from buy_agent.chat import UnreadableAnswerError
+from buy_agent.chat import UnreadableAnswerError, Usage, meter_of
 from buy_agent.config import AgentConfig
 from buy_agent.models import SearchQuery
 
@@ -112,7 +112,12 @@ def chatting(monkeypatch):
     """Stand in for ``OllamaClient`` being asked a question, capturing it."""
     sent: dict = {}
 
-    def install(answered: str = '{"query": "a refined query"}', *, stopped: str = "stop") -> dict:
+    def install(
+        answered: str = '{"query": "a refined query"}',
+        *,
+        stopped: str = "stop",
+        usage: Usage | None = None,
+    ) -> dict:
         class FakeClient:
             def __init__(self, base_url: str, **kwargs) -> None:
                 sent["base_url"] = base_url
@@ -123,7 +128,7 @@ def chatting(monkeypatch):
             @staticmethod
             def chat(**kwargs):
                 sent.update(kwargs)
-                return providers_module.OllamaReply(answered, stopped)
+                return providers_module.OllamaReply(answered, stopped, usage)
 
             @staticmethod
             def close() -> None:
@@ -145,6 +150,7 @@ def completing(monkeypatch):
         *,
         choices: list | None = None,
         stopped: str = "stop",
+        usage: SimpleNamespace | None = None,
     ) -> dict:
         class FakeOpenAI:
             def __init__(self, **kwargs) -> None:
@@ -158,11 +164,11 @@ def completing(monkeypatch):
         def create(**kwargs):
             sent.update(kwargs)
             if choices is not None:
-                return SimpleNamespace(choices=choices)
+                return SimpleNamespace(choices=choices, usage=usage)
             choice = SimpleNamespace(
                 message=SimpleNamespace(content=answered), finish_reason=stopped
             )
-            return SimpleNamespace(choices=[choice])
+            return SimpleNamespace(choices=[choice], usage=usage)
 
         monkeypatch.setattr("buy_agent.providers.openai.OpenAI", FakeOpenAI)
         return sent
@@ -362,6 +368,45 @@ def test_an_answer_with_no_choice_in_it_is_one_with_nothing_to_read(
 
     with pytest.raises(UnreadableAnswerError, match="nothing at all"):
         asked(AgentConfig(provider=provider), {})
+
+
+# -- what an answer took (ADR-0107) ---------------------------------------------
+
+
+@pytest.mark.parametrize("provider", _EVERY)
+def test_every_row_keeps_what_its_server_counted_an_answer_took(
+    chatting, completing, provider: str
+) -> None:
+    """The page shows how much of the context each answer took, which only the server
+    counted: Ollama as ``prompt_eval_count`` and ``eval_count``, the OpenAI API as
+    ``usage``. Each row reads its own and keeps it on the model's meter."""
+    chatting(usage=Usage(4_312, 208))
+    completing(usage=SimpleNamespace(prompt_tokens=4_312, completion_tokens=208))
+    config = AgentConfig(provider=provider)
+    model = config.model_server.chat_model(config)
+
+    model.answer([{"role": "user", "content": "headphones"}], SearchQuery)
+
+    meter = meter_of(model)
+    assert meter is not None, "every row keeps a meter"
+    assert (meter.last, meter.reused) == (Usage(4_312, 208), False)
+
+
+@pytest.mark.parametrize("provider", _EVERY)
+def test_a_server_that_counts_nothing_leaves_the_meter_saying_nothing(
+    chatting, completing, provider: str
+) -> None:
+    """No count is shown as none, never as an answer that took nothing."""
+    chatting()
+    completing()
+    config = AgentConfig(provider=provider)
+    model = config.model_server.chat_model(config)
+
+    model.answer([{"role": "user", "content": "headphones"}], SearchQuery)
+
+    meter = meter_of(model)
+    assert meter is not None
+    assert meter.last is None
 
 
 # -- what the server is serving ------------------------------------------------
@@ -1136,6 +1181,19 @@ def test_a_chat_is_one_post_saying_everything_the_run_set() -> None:
         "think": False,
     }
     assert answered == providers_module.OllamaReply("{}", "length")
+
+
+def test_a_chat_reads_what_ollama_counted_it_took() -> None:
+    """Ollama counts the prompt it read and the answer it wrote beside the answer."""
+    reply = {
+        "message": {"content": "{}"}, "done_reason": "stop",
+        "prompt_eval_count": 4_312, "eval_count": 208,
+    }
+    client, _requests = ollama_answering(httpx.Response(200, json=reply))
+
+    answered = client.chat(model="m", messages=[], schema={}, options={}, think=None)
+
+    assert answered.usage == Usage(4_312, 208)
 
 
 def test_a_chat_that_leaves_thinking_alone_sends_no_think() -> None:
