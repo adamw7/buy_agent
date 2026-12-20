@@ -715,7 +715,11 @@ sequenceDiagram
 
 Every run that returns names the model it asked and ends with how long it took,
 the whole then each step, timed in `agent.py` and written by
-`logging_setup.seconds_label`, which the benchmark shares (ADR-0084). Where a run
+`logging_setup.seconds_label`, which the benchmark shares (ADR-0084). It also
+keeps them, with the tokens each model answer took of the context window as the
+server counted them, the search and the pages the model was given, as
+`BuyAgent.details`, which the run payload carries as `run` for the page's Run
+details (ADR-0107). Where a run
 is deterministic, page text and the model's answers come off disk for as long as
 `cache_ttl` allows (ADR-0040, ADR-0044). Only query refinement is recoverable,
 falling back to the raw request; otherwise `BuyAgent.run()` raises exactly

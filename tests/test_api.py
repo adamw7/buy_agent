@@ -10,7 +10,7 @@ import pytest
 
 from buy_agent import api as api_module
 from buy_agent.addresses import stays_on_the_public_web
-from buy_agent.agent import every_step_passes, journal_for
+from buy_agent.agent import RunDetails, every_step_passes, journal_for
 from buy_agent.api import (
     LIMITS,
     ApiError,
@@ -260,6 +260,31 @@ def test_an_agent_that_does_not_say_leaves_the_reason_unset() -> None:
     assert run_search("kettle", AgentConfig(), agent_factory=agent_returning([])["factory"])[
         "why_empty"
     ] is None
+
+
+def test_a_run_says_what_it_worked_with_in_the_agents_own_details() -> None:
+    """Model, context, search, pages and time, for the page to show once the log folds
+    (ADR-0107)."""
+    captured = agent_returning(RANKED)
+    details = RunDetails.starting(AgentConfig(), opened=True)
+    details.query = "kettle"
+
+    class Detailed(captured["factory"]):
+        def __init__(self, config: AgentConfig) -> None:
+            super().__init__(config)
+            self.details = details
+
+    shown = run_search("kettle", AgentConfig(), agent_factory=Detailed)["run"]
+
+    assert shown == details.payload()
+
+
+def test_an_agent_that_keeps_no_details_and_a_re_sort_say_nothing_of_them() -> None:
+    """A stand-in may keep none, and a re-sort ran nothing: the page keeps the run's."""
+    ran = run_search("kettle", AgentConfig(), agent_factory=agent_returning(RANKED)["factory"])
+    reordered = rank_again({"request": "kettle", "products": results_payload(RANKED)})
+
+    assert (ran["run"], reordered["run"]) == (None, None)
 
 
 def test_a_product_carries_both_the_figures_and_their_labels() -> None:

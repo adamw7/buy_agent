@@ -7,21 +7,29 @@ import json
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
 from urllib.parse import urlsplit
 
 import httpx
 import openai
 
-from buy_agent.chat import ChatModel, SchemaT, UnreadableAnswerError, first_line, read_answer
+from buy_agent.chat import (
+    ChatModel,
+    Meter,
+    SchemaT,
+    UnreadableAnswerError,
+    counted,
+    first_line,
+    read_answer,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
     from openai.types.chat import ChatCompletionMessageParam
 
-    from buy_agent.chat import Message
+    from buy_agent.chat import Message, Usage
     from buy_agent.config import AgentConfig
 
 #: The OpenAI client refuses to send no key, and keyless servers ignore this one.
@@ -107,10 +115,11 @@ class OllamaError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class OllamaReply:
-    """One chat answer: its text, and why it stopped."""
+    """One chat answer: its text, why it stopped, and what it took."""
 
     content: str
     done_reason: str
+    usage: Usage | None = None
 
 
 class OllamaClient:
@@ -144,7 +153,11 @@ class OllamaClient:
             body["think"] = think
         answer = self._post("/api/chat", body)
         message = answer.get("message") or {}
-        return OllamaReply(str(message.get("content") or ""), str(answer.get("done_reason") or ""))
+        return OllamaReply(
+            str(message.get("content") or ""),
+            str(answer.get("done_reason") or ""),
+            counted(answer.get("prompt_eval_count"), answer.get("eval_count")),
+        )
 
     def show(self, name: str) -> list[str] | None:
         """What the model can do, or ``None`` where this Ollama does not say."""
@@ -210,6 +223,7 @@ class _OllamaChat:
     num_ctx: int | None
     reasoning: bool | None
     cpu_only: bool
+    meter: Meter = field(default_factory=Meter)
 
     def answer(self, messages: Sequence[Message], schema: type[SchemaT]) -> SchemaT:
         options: dict[str, Any] = {"temperature": self.temperature}
@@ -225,6 +239,7 @@ class _OllamaChat:
             options=options,
             think=self.reasoning,
         )
+        self.meter.read(response.usage)
         return read_answer(response.content, schema, cut_off=response.done_reason == _CUT_OFF)
 
     def close(self) -> None:
@@ -375,6 +390,7 @@ class _OpenAIChat:
     model: str
     temperature: float
     extra_body: dict[str, Any]
+    meter: Meter = field(default_factory=Meter)
 
     def answer(self, messages: Sequence[Message], schema: type[SchemaT]) -> SchemaT:
         response = self.client.chat.completions.create(
@@ -388,6 +404,8 @@ class _OpenAIChat:
             },
             extra_body=self.extra_body,
         )
+        used = response.usage
+        self.meter.read(counted(used.prompt_tokens, used.completion_tokens) if used else None)
         # No choice at all is an answer with nothing to read, not an ``IndexError``.
         if not response.choices:
             return read_answer("", schema)

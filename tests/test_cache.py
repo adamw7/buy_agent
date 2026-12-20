@@ -18,7 +18,7 @@ from buy_agent.cache import (
     default_dir,
     open_cache,
 )
-from buy_agent.chat import UnreadableAnswerError
+from buy_agent.chat import UnreadableAnswerError, Usage
 from buy_agent.models import SearchQuery
 from tests.conftest import FakeLLM, raising
 
@@ -310,6 +310,36 @@ def test_a_model_that_failed_left_nothing_to_remember(tmp_path: Path) -> None:
             remembering.answer(ASKED, SearchQuery)
 
     assert len(model.calls) == 2
+
+
+def test_a_remembered_answer_says_it_took_the_model_nothing(tmp_path: Path) -> None:
+    """The page shows what each answer took of the context (ADR-0107): a fresh one what
+    the server counted, a remembered one nothing, and says which it was."""
+    model = FakeLLM(usage=Usage(4_312, 208))
+    remembering = _remembering(tmp_path, model)
+
+    remembering.answer(ASKED, SearchQuery)
+    asked = (remembering.meter.last, remembering.meter.reused)
+    remembering.answer(ASKED, SearchQuery)
+
+    assert asked == (Usage(4_312, 208), False)
+    assert (remembering.meter.last, remembering.meter.reused) == (None, True)
+
+
+def test_a_model_keeping_no_meter_is_remembered_as_counting_nothing(tmp_path: Path) -> None:
+    """A stand-in model may keep no meter: its answers were counted by nobody."""
+
+    class Unmetered:
+        @staticmethod
+        def answer(_messages: object, schema: type) -> SearchQuery:
+            return schema(query="headphones")
+
+    cache = DiskCache(tmp_path / ANSWERS, ttl=DEFAULT_TTL)
+    remembering = RememberedAnswers(Unmetered(), cache, {})
+
+    remembering.answer(ASKED, SearchQuery)
+
+    assert (remembering.meter.last, remembering.meter.reused) == (None, False)
 
 
 # -- how big it may get --------------------------------------------------------

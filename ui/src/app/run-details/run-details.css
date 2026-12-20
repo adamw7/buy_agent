@@ -1,0 +1,109 @@
+.run {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+}
+
+summary {
+  color: var(--text-dim);
+  cursor: pointer;
+  padding-block: 6px;
+}
+
+.title {
+  font-weight: 600;
+  margin-right: 10px;
+}
+
+.glance {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+  margin: 8px 0 0;
+}
+
+.facts dt {
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+h3 {
+  font-size: 11px;
+  margin: 14px 0 6px;
+}
+
+.calls,
+.pages {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+}
+
+.calls {
+  list-style: none;
+}
+
+.pages {
+  padding-left: 22px;
+}
+
+.calls li,
+.pages li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.pages li {
+  display: list-item;
+}
+
+.pages li .dim {
+  margin-left: 8px;
+}
+
+.step {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.mono {
+  font-family: var(--mono);
+}
+
+.dim {
+  color: var(--text-dim);
+}
+
+meter {
+  width: 120px;
+  height: 10px;
+}
+
+a {
+  overflow-wrap: anywhere;
+}
+
+@media (width < 640px) {
+  .facts {
+    grid-template-columns: 1fr;
+  }
+
+  .facts dd {
+    margin-bottom: 6px;
+  }
+}

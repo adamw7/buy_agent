@@ -9,8 +9,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from buy_agent.agent import BuyAgent, ModelUnavailableError, _asks_the_same_question
+from buy_agent.agent import (
+    BuyAgent,
+    ModelCall,
+    ModelUnavailableError,
+    PageRead,
+    RunDetails,
+    _asks_the_same_question,
+)
 from buy_agent.cache import DEFAULT_TTL
+from buy_agent.chat import Usage
 from buy_agent.config import AgentConfig
 from buy_agent.models import ExtractedProduct, ProductList, SearchQuery
 import buy_agent.providers as providers_module
@@ -1023,7 +1031,9 @@ def clock(monkeypatch) -> Clock:
 
 @pytest.fixture
 def timed_agent(monkeypatch, clock, search_results, extracted_products):
-    def build(*, found: list | None = None, **config_kwargs) -> BuyAgent:
+    def build(
+        *, found: list | None = None, usage: Usage | None = None, **config_kwargs
+    ) -> BuyAgent:
         def search(*_args, **_kwargs) -> list:
             clock.passes(1.0)
             return search_results if found is None else found
@@ -1034,7 +1044,7 @@ def timed_agent(monkeypatch, clock, search_results, extracted_products):
 
         monkeypatch.setattr("buy_agent.agent.search_web", search)
         monkeypatch.setattr("buy_agent.agent.enrich", enrich)
-        llm = SlowLLM(clock, products=extracted_products)
+        llm = SlowLLM(clock, products=extracted_products, usage=usage)
         return BuyAgent(AgentConfig(**config_kwargs), llm=llm)
 
     return build
@@ -1063,6 +1073,143 @@ def test_a_run_ends_by_saying_where_its_time_went(timed_agent, caplog) -> None:
     assert _said(caplog)[-1] == (
         "Finished in 1 min 09 s: query 2.5 s, search 1.0 s, fetch 1.5 s, extract 1 min 04 s"
     )
+
+
+# -- what a run worked with, for both doors to show (ADR-0107) -----------------
+
+
+def test_a_run_keeps_what_it_worked_with(timed_agent) -> None:
+    """The model, its context, the search and the pages, and where the time went: what
+    the progress log said in passing, kept for the page to show once it folds."""
+    agent = timed_agent(usage=Usage(4_312, 208))
+
+    agent.run("headphones")
+    shown = agent.details.payload()
+
+    # A model handed in is its caller's to name (ADR-0084).
+    assert (shown["model"], shown["server"], shown["base_url"]) == (None, "Ollama", None)
+    assert (shown["context_window"], shown["context_label"]) == (16_384, "16,384 tokens")
+    assert shown["query"] == "fake refined query"
+    assert shown["search_label"] == "“fake refined query” through DuckDuckGo, region us-en"
+    assert [(call["step"], call["took"]) for call in shown["calls"]] == [
+        ("query", "2.5 s"), ("extract", "1 min 04 s"),
+    ]
+    assert shown["calls"][1] == {
+        "step": "extract",
+        "seconds": 64.0,
+        "took": "1 min 04 s",
+        "prompt_tokens": 4_312,
+        "answer_tokens": 208,
+        "share": round(4_520 / 16_384, 4),
+        "reused": False,
+        "detail": "4,312 tokens read, 208 written: 4,520 of a 16,384-token context window",
+    }
+    assert [page["url"] for page in shown["pages"]] == [
+        "https://example.com/sony", "https://example.com/anker", "https://example.com/unknown",
+    ]
+    assert shown["pages_read"] == 0
+    assert shown["time_label"] == (
+        "1 min 09 s (query 2.5 s, search 1.0 s, fetch 1.5 s, extract 1 min 04 s)"
+    )
+    assert shown["summary"] == (
+        "Ollama · 4,520 of 16,384 context tokens · 0 of 3 pages read · 1 min 09 s"
+    )
+
+
+def test_a_page_read_is_counted_as_the_prompt_carried_it() -> None:
+    """Title, address, snippet and page: what the model was given of it."""
+    result = SearchResult(title="T", url="https://example.com/t", snippet="s", content="page")
+
+    read = PageRead.of(result)
+
+    assert (read.read, read.chars) == (True, len(result.as_prompt_block()))
+    assert not PageRead.of(result.model_copy(update={"content": ""})).read
+
+
+def test_each_model_call_says_what_it_took_of_the_context(timed_agent, caplog) -> None:
+    with caplog.at_level(logging.INFO, logger="buy_agent.agent"):
+        timed_agent(usage=Usage(4_312, 208)).run("headphones")
+
+    assert (
+        "Extracted 3 candidate(s) in 1 min 04 s (4,312 tokens read, 208 written: 4,520 of "
+        "a 16,384-token context window)"
+    ) in _said(caplog)
+
+
+def test_a_prompt_that_filled_the_window_is_warned_about(timed_agent, caplog) -> None:
+    """Ollama cuts what does not fit rather than refusing it, so a full window is pages
+    the model may never have read, and nothing else would say so."""
+    with caplog.at_level(logging.WARNING, logger="buy_agent.agent"):
+        timed_agent(usage=Usage(16_000, 384)).run("headphones")
+
+    warned = [said for said in _said(caplog) if "whole" in said]
+    assert [said.split(" prompt")[0] for said in warned] == ["The query", "The extract"]
+    assert warned[0].startswith(
+        "The query prompt and its answer took 16,384 tokens, the whole 16,384-token "
+        "context window. Ollama cuts what does not fit"
+    )
+    assert warned[0].endswith("give it more room with a larger context window, or turn thinking off.")
+
+
+@pytest.mark.parametrize(
+    ("config", "usage"),
+    [
+        pytest.param({}, Usage(16_000, 383), id="a token short"),
+        pytest.param({}, None, id="nobody counted"),
+        # Not Ollama's to send: the window is the server's own, and unknown here.
+        pytest.param({"provider": "vllm"}, Usage(16_000, 384), id="the server's window"),
+    ],
+)
+def test_a_window_not_known_to_be_full_is_not_warned_about(
+    timed_agent, caplog, config: dict, usage: Usage | None
+) -> None:
+    with caplog.at_level(logging.WARNING, logger="buy_agent.agent"):
+        timed_agent(usage=usage, **config).run("headphones")
+
+    assert not [said for said in _said(caplog) if "whole" in said]
+
+
+def test_a_window_the_server_sets_is_said_to_be_its_own(timed_agent) -> None:
+    agent = timed_agent(usage=Usage(4_312, 208), provider="vllm")
+
+    agent.run("headphones")
+    shown = agent.details.payload()
+
+    assert (shown["context_window"], shown["context_label"]) == (None, "set by vLLM")
+    assert shown["calls"][1]["share"] is None
+    assert shown["calls"][1]["detail"] == "4,312 tokens read, 208 written"
+    assert "· 4,520 context tokens ·" in shown["summary"]
+
+
+def test_an_agent_that_opened_its_model_names_it_and_where() -> None:
+    config = AgentConfig(sources=parse_sources("rtings.com, which.co.uk"))
+
+    shown = RunDetails.starting(config, opened=True).payload()
+
+    assert (shown["model"], shown["base_url"]) == (config.model, config.base_url)
+    assert shown["summary"].startswith(f"{config.model} on Ollama · ")
+    # Before the query came back, nothing was searched for yet.
+    assert shown["search_label"] == (
+        "Through DuckDuckGo, region us-en, only on rtings.com and which.co.uk"
+    )
+    assert (shown["query"], shown["time_label"]) == (None, "0.0 s")
+
+
+def test_a_remembered_answer_says_it_took_the_model_nothing() -> None:
+    call = ModelCall("extract", 0.01, None, reused=True)
+
+    assert call.payload(16_384)["detail"] == "a remembered answer, which took the model nothing"
+    assert call.payload(16_384)["share"] is None
+
+
+def test_a_run_that_found_nothing_keeps_what_it_got_to(timed_agent) -> None:
+    agent = timed_agent(found=[])
+
+    agent.run("headphones")
+    shown = agent.details.payload()
+
+    assert [call["step"] for call in shown["calls"]] == ["query"]
+    assert (shown["pages"], shown["summary"]) == ([], "Ollama · 3.5 s")
 
 
 def test_a_step_that_did_not_run_is_not_timed(timed_agent, caplog) -> None:

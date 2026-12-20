@@ -8,8 +8,12 @@ import pytest
 
 from buy_agent.chat import (
     Chain,
+    Meter,
     Prompt,
+    Usage,
+    counted,
     first_line,
+    meter_of,
 )
 from buy_agent.models import SearchQuery
 
@@ -64,3 +68,30 @@ def test_half_a_surrogate_pair_is_sent_as_the_replacement_character() -> None:
 
 
 # -- letting go of what a model holds open -------------------------------------
+
+
+# -- what an answer took (ADR-0107) ---------------------------------------------
+
+
+def test_an_answer_s_usage_is_both_counts_or_none() -> None:
+    """A server that left either count out said nothing worth showing."""
+    assert counted(4_312, 208) == Usage(4_312, 208)
+    assert counted(4_312, 208).total == 4_520
+    assert counted(None, 208) is None
+    assert counted(4_312, "208") is None
+
+
+def test_a_model_keeping_no_meter_has_none_to_read() -> None:
+    class Metered:
+        meter = Meter()
+
+    assert meter_of(object()) is None
+    assert meter_of(Metered()) is Metered.meter
+
+
+def test_a_meter_holds_the_last_answer_only() -> None:
+    meter = Meter()
+    meter.read(Usage(1, 2))
+    meter.read(None, reused=True)
+
+    assert (meter.last, meter.reused) == (None, True)
