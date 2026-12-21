@@ -153,7 +153,9 @@ def main(argv: Sequence[str], client_factory: Callable[[str], Any] = _connect) -
     args = build_parser().parse_args(argv)
     try:
         outcomes = update(client_factory(args.base_url), args.models)
-    except UNREACHABLE as exc:
+    # UNREACHABLE is built from the row's tuple at import, which pylint cannot see
+    # into, so it reads a tuple of exception classes as something else.
+    except UNREACHABLE as exc:  # pylint: disable=catching-non-exception
         print(hint(args.base_url, exc), file=sys.stderr)
         return 1
 

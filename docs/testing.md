@@ -54,7 +54,7 @@ Optional prerequisites skip, never fail:
   SDK; the coverage floor needs it.
 - **`needs_powershell`** skips 16 of the 22 tests in `tests/test_start_script.py`
   and all 4 in `tests/test_setup_scripts.py` without `pwsh` or `powershell`.
-- `tests/test_session_hook.py` (6) skips on Windows.
+- `tests/test_session_hook.py` (12) skips on Windows.
 - One test in `tests/test_benchmark_server.py` binds to `::1`, skipping where it
   cannot.
 

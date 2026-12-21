@@ -129,9 +129,37 @@ newest_python() {
   fi
 }
 
+# The pinned Python, fetched by uv, answering the directory it is in. uvx runs the
+# newest uv off PyPI, since the image's own uv lists releases only up to its build.
+fetch_python() {
+  local found
+  [ -n "$want_py" ] && command -v uvx >/dev/null 2>&1 || return 1
+  say "session-start: fetching python $want_py with uv."
+  uvx --quiet uv@latest python install --quiet "$want_py" >&2 || return 1
+  found=$(uvx --quiet uv@latest python find --managed-python "$want_py") || return 1
+  printf '%s\n' "${found%/*}"
+}
+
+# What .venv is built from, as "path version": the newest Python on PATH, unless it
+# is under the .python-version pin, or there is none, and uv can fetch the pinned one.
+choose_python() {
+  local chosen fetched
+  chosen=$(newest_python)
+  if [ -n "$want_py" ] && { [ -z "$chosen" ] || ! at_least "$want_py" "${chosen##* }"; }; then
+    if fetched=$(fetch_python); then
+      chosen=$(PATH="$fetched:$PATH"; newest_python)
+    else
+      say "session-start: could not fetch python $want_py with uv."
+    fi
+  fi
+  if [ -n "$chosen" ]; then
+    printf '%s\n' "$chosen"
+  fi
+}
+
 install_python() {
   local chosen system_py have_py built req up_to_date
-  chosen=$(newest_python)
+  chosen=$(choose_python)
   if [ -z "$chosen" ]; then
     say "session-start: no python on PATH; leaving the Python side alone."
     return 1
@@ -139,9 +167,9 @@ install_python() {
   system_py=${chosen% *}
   have_py=${chosen##* }
 
-  # No portable Python to fetch, so one under the pin is used with a warning.
+  # Where uv could not fetch the pinned one, one under the pin is used with a warning.
   if [ -n "$want_py" ] && ! at_least "$want_py" "$have_py"; then
-    say "session-start: python $have_py is the newest on PATH and under the $want_py .python-version pins; using it anyway."
+    say "session-start: python $have_py is the newest there is here and under the $want_py .python-version pins; using it anyway."
   fi
 
   # A venv older than the chosen interpreter is rebuilt, stamp and all.

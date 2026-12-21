@@ -289,7 +289,7 @@ def scored_under(run: CaseRun) -> list[str]:
         )
     now = settings_now(run)
     if now is not None and run.settings != now:
-        changed = [name for name in now if run.settings.get(name) != now[name]]
+        changed = [name for name, value in now.items() if run.settings.get(name) != value]
         changed += [name for name in run.settings if name not in now]
         reasons.append(
             "Scored with "
