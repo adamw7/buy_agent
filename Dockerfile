@@ -20,7 +20,7 @@ COPY ui/ ./
 RUN npm run build
 
 # -- stage 2: the server, on the Python .python-version pins ------------------
-FROM python:3.15-slim@sha256:5983850b940f437e4bd323858be75fbdcca783d988d0101e4de0b7f4c56d74f5 AS runtime
+FROM python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f AS runtime
 
 # The terms the image is published under, said where a registry reads them.
 LABEL org.opencontainers.image.licenses="MIT"
