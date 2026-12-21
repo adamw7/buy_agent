@@ -49,7 +49,9 @@ class Expected:
         )
 
 
-def entry(
+# A row of an answer key is written as one call per product, its figures beside its
+# name, as the table it stands for reads; a builder object would hide the row.
+def entry(  # pylint: disable=too-many-arguments
     name: str,
     price: float,
     rating: float,

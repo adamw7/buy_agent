@@ -55,10 +55,10 @@ def read_mutmut(text: str) -> list[Mutant]:
 def read_stryker(text: str) -> list[Mutant]:
     """Every mutant in a Stryker JSON report, filed under its file and mutator: Stryker
     records a position, not a function."""
-    report = json.loads(text)
+    parsed = json.loads(text)
     return [
         Mutant(path, f"{path} -- {mutant['mutatorName']}", mutant["status"])
-        for path, mutated in report.get("files", {}).items()
+        for path, mutated in parsed.get("files", {}).items()
         for mutant in mutated["mutants"]
     ]
 

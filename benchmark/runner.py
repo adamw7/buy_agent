@@ -36,13 +36,16 @@ class Report:
 
 @contextlib.contextmanager
 def serving_the_corpus(
-    pages: Sequence[SearchResult] = PAGES, page_text: Mapping[str, str] = PAGE_TEXT
+    pages: Sequence[SearchResult] = PAGES, page_text: Mapping[str, str] | None = None
 ) -> Iterator[list[SearchResult]]:
     """Hand every agent the corpus instead of the web; yields the enriched results as
-    the agent asks for them, to score against exactly what the run was given."""
+    the agent asks for them, to score against exactly what the run was given. Without
+    ``page_text``, the shop corpus's."""
+    texts = PAGE_TEXT if page_text is None else page_text
     served: list[SearchResult] = []
 
     def search(query: str, *, max_results: int = 10, region: str = "us-en", **_: object) -> list:
+        del query, region  # Taken as search_web takes them; a corpus answers every one alike.
         return [result.model_copy() for result in pages[:max_results]]
 
     def enrich(
@@ -54,7 +57,7 @@ def serving_the_corpus(
     ) -> list:
         condensed = partial(condense, max_chars=max_chars, opinion_chars=opinion_chars)
         served[:] = [
-            result.model_copy(update={"content": condensed(page_text[result.url])})
+            result.model_copy(update={"content": condensed(texts[result.url])})
             for result in results
         ]
         return list(served)

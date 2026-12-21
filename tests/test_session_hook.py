@@ -2,9 +2,9 @@
 
 The rest of the hook is installing, and what it installs is a rule between it and
 ``ci.yml`` that ``tests/test_conventions.py`` reads off the source. This is the one
-thing in it that decides something, so it is lifted out and run: its two functions
-in bash, against a PATH of stand-ins that each say which version they are and
-nothing else. Bash on a POSIX system, because that is the only place the hook runs
+thing in it that decides something, so it is lifted out and run: its functions in
+bash, against a PATH of stand-ins that each say which version they are and nothing
+else, beside a stand-in ``uvx`` that fetches one or fails. Bash on a POSIX system, because that is the only place the hook runs
 -- a web session's Linux container -- and a stand-in is a ``#!/bin/sh`` script.
 """
 
@@ -34,31 +34,47 @@ needs_posix_bash = pytest.mark.skipif(
 )
 
 
+#: The hook's functions this runs, each lifted out whole.
+_FUNCTIONS = ("newest_python", "fetch_python", "choose_python")
+
+
 def hook_functions() -> str:
-    """``at_least`` and ``newest_python``, as the hook defines them."""
+    """``at_least`` and :data:`_FUNCTIONS`, as the hook defines them."""
     source = _HOOK.read_text(encoding="utf-8")
     compare = re.search(r"^at_least\(\) \{.*\}$", source, re.M)
-    newest = re.search(r"^newest_python\(\) \{\n.*?^\}$", source, re.M | re.S)
-    assert compare and newest, "the session hook no longer defines what this runs"
-    return f"{compare.group(0)}\n{newest.group(0)}\n"
+    lifted = [re.search(rf"^{name}\(\) \{{\n.*?^\}}$", source, re.M | re.S) for name in _FUNCTIONS]
+    assert compare and all(lifted), "the session hook no longer defines what this runs"
+    return "\n".join([compare.group(0), *(match.group(0) for match in lifted if match)]) + "\n"
 
 
-def newest(tmp_path: Path, installed: dict[str, str]) -> str:
-    """What ``newest_python`` answers on a PATH of ``.venv/bin``, ``local`` and
-    ``usr``, in that order, holding ``installed`` -- each a path under ``tmp_path``
-    and the ``version releaselevel`` that stand-in prints."""
+def stand_in(path: Path, body: str) -> None:
+    """An executable ``#!/bin/sh`` script at ``path`` running ``body``."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    path.chmod(0o755)
+
+
+def run(
+    tmp_path: Path, installed: dict[str, str], function: str = "newest_python", want: str = ""
+) -> str:
+    """What ``function`` answers on a PATH of ``.venv/bin``, ``local`` and ``usr``, in
+    that order, holding ``installed`` -- each a path under ``tmp_path`` and the
+    ``version releaselevel`` that stand-in prints -- with ``want`` as the pin. Where
+    ``installed`` holds a ``local/uvx``, its answer is the body that stand-in runs,
+    ``{root}`` standing for ``tmp_path``."""
     tools = tmp_path / "tools"
     tools.mkdir()
     for tool in _TOOLS:
         (tools / tool).symlink_to(shutil.which(tool) or tool)
     for where, answer in installed.items():
-        stand_in = tmp_path / where
-        stand_in.parent.mkdir(parents=True, exist_ok=True)
-        stand_in.write_text(f"#!/bin/sh\necho '{answer}'\n", encoding="utf-8")
-        stand_in.chmod(0o755)
+        body = answer.replace("{root}", str(tmp_path)) if where.endswith("uvx") else f"echo '{answer}'"
+        stand_in(tmp_path / where, body)
 
     searched = [tmp_path / ".venv" / "bin", tmp_path / "local", tmp_path / "usr", tools]
-    script = f"{hook_functions()}venv={shlex.quote(str(tmp_path / '.venv'))}\nnewest_python\n"
+    script = (
+        f"{hook_functions()}say() {{ :; }}\n"
+        f"venv={shlex.quote(str(tmp_path / '.venv'))}\nwant_py={shlex.quote(want)}\n{function}\n"
+    )
     finished = subprocess.run(
         [_BASH or "bash", "-c", script],
         env={"PATH": os.pathsep.join(map(str, searched))},
@@ -119,4 +135,65 @@ def test_the_venv_is_built_from_the_newest_python_on_path(
     """``python3`` is 3.11 on the images a web session starts in, with a 3.12 and a 3.13
     beside it, and 3.11 cannot parse the suite: a hook that took ``python3`` built a
     venv no test could be collected in."""
-    assert newest(tmp_path, installed) == chosen
+    assert run(tmp_path, installed) == chosen
+
+
+#: A ``uvx`` whose ``python install`` succeeds and whose ``python find`` names
+#: ``fetched/python3.15``; the test puts that interpreter there itself, outside PATH.
+_FETCHES = 'case "$*" in *" python find "*) echo "{root}/fetched/python3.15" ;; esac'
+
+#: What uv fetched, in a directory nothing on PATH reaches.
+_FETCHED = {"fetched/python3.15": "3.15.3 final"}
+
+#: A ``uvx`` that cannot fetch: offline, or no such release.
+_FAILS = "exit 1"
+
+
+@needs_posix_bash
+@pytest.mark.parametrize(
+    ("installed", "want", "chosen"),
+    [
+        pytest.param(
+            {"usr/python3.13": "3.13.12 final", "local/uvx": _FETCHES, **_FETCHED},
+            "3.15",
+            "fetched/python3.15 3.15.3",
+            id="the pin fetched where PATH has only older",
+        ),
+        pytest.param(
+            {"local/uvx": _FETCHES, **_FETCHED},
+            "3.15",
+            "fetched/python3.15 3.15.3",
+            id="the pin fetched where PATH has none",
+        ),
+        pytest.param(
+            {"usr/python3.15": "3.15.1 final", "local/uvx": _FETCHES, **_FETCHED},
+            "3.15",
+            "usr/python3.15 3.15.1",
+            id="nothing fetched where PATH meets the pin",
+        ),
+        pytest.param(
+            {"usr/python3.13": "3.13.12 final", "local/uvx": _FAILS},
+            "3.15",
+            "usr/python3.13 3.13.12",
+            id="the newest on PATH where uv cannot fetch",
+        ),
+        pytest.param(
+            {"usr/python3.13": "3.13.12 final"},
+            "3.15",
+            "usr/python3.13 3.13.12",
+            id="the newest on PATH where there is no uv",
+        ),
+        pytest.param(
+            {"usr/python3.13": "3.13.12 final", "local/uvx": _FETCHES, **_FETCHED},
+            "",
+            "usr/python3.13 3.13.12",
+            id="nothing fetched where nothing is pinned",
+        ),
+    ],
+)
+def test_a_python_under_the_pin_is_replaced_by_the_one_uv_fetches(
+    tmp_path: Path, installed: dict[str, str], want: str, chosen: str
+) -> None:
+    """The images a web session starts in carry no Python as new as the pin, and a venv
+    built from an older one runs the suite on an interpreter no CI job does."""
+    assert run(tmp_path, installed, "choose_python", want) == chosen

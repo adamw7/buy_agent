@@ -37,8 +37,8 @@ from benchmark.compare import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
-    from http.server import ThreadingHTTPServer
 
+    from buy_agent.server import Server
     from benchmark.cases import Case
     from benchmark.compare import CaseRun
 
@@ -299,7 +299,7 @@ def create_server(
     *,
     bench: Bench | None = None,
     allowed_hosts: frozenset[str] | None = _LOOPBACK,
-) -> ThreadingHTTPServer:
+) -> Server:
     """Build the page's server without starting it (ADR-0018)."""
     handler = partial(BenchmarkHandler, bench=bench or Bench(), allowed_hosts=allowed_hosts)
     return bind(host, port, handler)
