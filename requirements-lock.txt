@@ -40,7 +40,7 @@ lxml==6.2.1
     # via
     #   -r requirements.txt
     #   ddgs
-openai==3.74.1
+openai==3.76.1
     # via -r requirements.txt
 primp==2.0.1
     # via ddgs
